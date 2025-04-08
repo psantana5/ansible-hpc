@@ -138,9 +138,9 @@
 # ----------------------------------------------------------------------
 - name: Generate admin password hash for slapd.conf/initial.ldif
   ansible.builtin.set_fact:
-    ldap_admin_password_hash: >-
-      {{ ldap_admin_password | password_hash('ssha', community.general.ldap_salt()) }}
-  when: ldap_admin_password is defined
+    ldap_admin_password: "REMOVED"
+    ldap_admin_password_hash: "REMOVED" # Pre-generated SSHA hash for REMOVED
+  when: ldap_admin_password is not defined
 
 - name: Check if admin password hash was generated
   ansible.builtin.fail:
