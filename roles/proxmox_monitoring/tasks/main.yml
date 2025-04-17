@@ -56,7 +56,7 @@
     method: POST
     headers:
       Content-Type: "application/json"
-      Authorization: "Bearer REMOVED"
+      Authorization: "Bearer {{ grafana_api_key }}"
     body_format: json
     body:
       dashboard: "{{ lookup('file', 'templates/proxmox_power_dashboard.json') | from_json }}"
