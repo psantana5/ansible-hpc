@@ -1,0 +1,13 @@
+---
+packages:
+  all:
+    providers:
+      mpi: [openmpi]
+      blas: [openblas]
+      lapack: [openblas]
+  openblas:
+    variants: threads=openmp
+  fftw:
+    variants: +mpi +openmp
+  hdf5:
+    variants: +mpi +hl
