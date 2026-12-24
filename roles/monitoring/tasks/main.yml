@@ -1,134 +1,90 @@
 ---
-- name: Update package database
-  dnf:
-    update_cache: yes
-  changed_when: false  # This operation just updates cache, not a real change
-
-- name: Add Docker repository
-  get_url:
+- name: Add the Docker repository
+  ansible.builtin.get_url:
     url: https://download.docker.com/linux/centos/docker-ce.repo
     dest: /etc/yum.repos.d/docker-ce.repo
     mode: "0644"
-  register: docker_repo
 
-- name: Install required packages
-  package:
+- name: Install Docker
+  ansible.builtin.package:
     name:
       - docker-ce
       - docker-ce-cli
       - containerd.io
       - docker-compose-plugin
-      - python3-pip
-    state: present
 
-- name: Install Python Docker module with pip
-  pip:
-    name: docker
-    state: present
-
-- name: Ensure Docker service is running
-  service:
+- name: Start Docker
+  ansible.builtin.service:
     name: docker
     state: started
-    enabled: yes
+    enabled: true
 
-- name: Create directories for monitoring
-  file:
-    path: "{{ item }}"
+- name: Create configuration directories
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
     state: directory
     mode: "0755"
-  with_items:
-    - /opt/monitoring/prometheus
-    - /opt/monitoring/prometheus/data
-    - /opt/monitoring/grafana
-    - /opt/monitoring/grafana/data
-    - /opt/monitoring/grafana/provisioning/datasources
-    - /opt/monitoring/grafana/provisioning/dashboards
-    - /opt/monitoring/grafana/dashboards
+  loop:
+    - prometheus
+    - grafana/provisioning/datasources
+    - grafana/provisioning/dashboards
+    - grafana/dashboards
 
-- name: Copy Prometheus configuration
-  template:
-    src: prometheus.yml.j2
-    dest: /opt/monitoring/prometheus/prometheus.yml
-    mode: "0644"
-  register: prometheus_config
-  notify: restart prometheus container
-
-- name: Copy Prometheus alert rules
-  template:
-    src: alert_rules.yml.j2
-    dest: /opt/monitoring/prometheus/alert_rules.yml
-    mode: "0644"
-  register: prometheus_alerts
-  notify: restart prometheus container
-
-- name: Copy Grafana datasource configuration
-  template:
-    src: datasource.yml.j2
-    dest: /opt/monitoring/grafana/provisioning/datasources/datasource.yml
-    mode: "0644"
-  register: grafana_datasource
-  notify: restart grafana container
-  vars:
-    prometheus_ip: "{{ hostvars['services01']['ansible_host'] }}"
-
-- name: Copy Grafana dashboard provisioning configuration
-  template:
-    src: dashboards.yml.j2
-    dest: /opt/monitoring/grafana/provisioning/dashboards/dashboards.yml
-    mode: "0644"
-  register: grafana_dashboards
-  notify: restart grafana container
-
-- name: Copy Node Exporter dashboard
-  copy:
-    src: node_exporter.json
-    dest: /opt/monitoring/grafana/dashboards/node_exporter.json
-    mode: "0644"
-  register: node_exporter_dashboard
-  notify: restart grafana container
-
-- name: Copy power monitoring for nodes dashboard
-  copy:
-    src: proxmox_power_dashboard.json
-    dest: /opt/monitoring/grafana/dashboards/proxmox_power_dashboard.json
-    mode: "0644"
-  register: proxmox_dashboard
-  notify: restart grafana container
-
-- name: Set proper permissions for monitoring directories
-  file:
-    path: "{{ item }}"
+- name: Create data directories
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/{{ item }}"
     state: directory
-    mode: "0755"
     owner: "1000"
     group: "1000"
-    recurse: yes
-  with_items:
-    - /opt/monitoring/prometheus/data
-    - /opt/monitoring/grafana/data
+    mode: "0755"
+  loop:
+    - prometheus/data
+    - grafana/data
 
-- name: Copy docker-compose file
-  template:
+- name: Configure Prometheus and Grafana
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_dir }}/{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - {src: prometheus.yml.j2, dest: prometheus/prometheus.yml}
+    - {src: alert_rules.yml.j2, dest: prometheus/alert_rules.yml}
+    - {src: datasource.yml.j2, dest: grafana/provisioning/datasources/datasource.yml}
+    - {src: dashboards.yml.j2, dest: grafana/provisioning/dashboards/dashboards.yml}
+  loop_control:
+    label: "{{ item.dest }}"
+  notify: Restart monitoring containers
+
+- name: Copy dashboards
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ monitoring_dir }}/grafana/dashboards/"
+    mode: "0644"
+  loop:
+    - node_exporter.json
+    - slurm_dashboard.json
+    - slurm_power_dashboard.json
+    - proxmox_power_dashboard.json
+
+- name: Write docker-compose.yml
+  ansible.builtin.template:
     src: docker-compose.yml.j2
-    dest: /opt/monitoring/docker-compose.yml
-    mode: "0644"
-  register: docker_compose_file
+    dest: "{{ monitoring_dir }}/docker-compose.yml"
+    mode: "0600"
 
-- name: Check if monitoring stack is running
-  command: docker ps -q --filter "name=prometheus|grafana"
-  register: monitoring_containers
-  changed_when: false
+- name: Start the containers
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ monitoring_dir }}"
+  register: monitoring_compose
+  changed_when: "'Created' in monitoring_compose.stderr or 'Started' in monitoring_compose.stderr"
 
-- name: Start monitoring stack with docker-compose
-  command: docker compose -f /opt/monitoring/docker-compose.yml up -d
-  args:
-    chdir: /opt/monitoring
-  when: docker_compose_file.changed or prometheus_config.changed or prometheus_alerts.changed or grafana_datasource.changed or grafana_dashboards.changed or node_exporter_dashboard.changed or (proxmox_dashboard is defined and proxmox_dashboard.changed) or monitoring_containers.stdout == ""
-
-- name: Copy Slurm power dashboard to Grafana
-  template:
-    src: slurm_power_dashboard.json.j2
-    dest: /opt/monitoring/grafana/provisioning/dashboards/slurm_power_dashboard.json
-    mode: "0644"
-  register: slurm_power_dashboard
+- name: Open the Prometheus and Grafana ports
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop:
+    - 9090/tcp
+    - 3000/tcp
