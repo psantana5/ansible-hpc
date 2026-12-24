@@ -21,6 +21,9 @@
     dest: "{{ spack_install_dir }}"
     version: "{{ spack_version }}"
     depth: 1
+    # The module cannot update a shallow clone of a tag. To change version, move
+    # the old directory away first.
+    update: false
 
 - name: Configure Spack
   ansible.builtin.copy:
