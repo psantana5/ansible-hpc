@@ -1,67 +1,12 @@
 ---
-# Tasks for signing Puppet certificates on the Foreman server
-# These tasks have the 'foreman_sign_certs' tag
-
-- name: Certs | Ensure Puppet Server is installed
-  ansible.builtin.package:
-    name: "{{ item }}"
-    state: present
-  loop:
-    - puppetserver
-    - openssl
-  tags: foreman_sign_certs
-
-- name: Certs | Ensure Puppet server is running
-  ansible.builtin.service:
-    name: puppetserver
-    state: started
-    enabled: yes
-  tags: foreman_sign_certs
-
-- name: Certs | Set correct ownership and permissions for puppet.conf
-  ansible.builtin.file:
-    path: /etc/puppetlabs/puppet/puppet.conf
-    owner: puppet
-    group: puppet
-    mode: "0644"
-  tags: foreman_sign_certs
-
-- name: Certs | Pause to allow agents time to submit CSRs
-  ansible.builtin.pause:
-    seconds: "{{ signing_delay_seconds }}"
-    prompt: |
-      Waiting {{ signing_delay_seconds }} seconds for agents to submit CSRs.
-      Press ENTER to continue sooner, or CTRL+C then A to abort.
-  tags: foreman_sign_certs
-
-- name: Certs | Check for pending Puppet certificate requests
-  ansible.builtin.command: /opt/puppetlabs/bin/puppetserver ca list
-  register: list_certs_result
-  changed_when: false
-  failed_when: list_certs_result.rc != 0 and 'No pending certificate requests' not in list_certs_result.stderr
-  tags: foreman_sign_certs
-
-- name: Certs | Display pending requests
-  ansible.builtin.debug:
-    msg: "{{ list_certs_result.stdout_lines }}"
-  when: "'Requested Certificates:' in list_certs_result.stdout"
-  tags: foreman_sign_certs
-
-- name: Certs | Inform if no requests are pending
-  ansible.builtin.debug:
-    msg: "No pending Puppet certificate requests found to sign."
-  when: "'Requested Certificates:' not in list_certs_result.stdout"
-  tags: foreman_sign_certs
-
-- name: Certs | Sign ALL pending Puppet certificate requests
-  ansible.builtin.command: /opt/puppetlabs/bin/puppetserver ca sign --all
-  register: sign_certs_result
-  changed_when: "'Successfully signed' in sign_certs_result.stdout"
-  when: "'Requested Certificates:' in list_certs_result.stdout"
-  tags: foreman_sign_certs
-
-- name: Certs | Display signing results
-  ansible.builtin.debug:
-    msg: "{{ sign_certs_result.stdout_lines }}"
-  when: sign_certs_result.changed
-  tags: foreman_sign_certs
+# Only hosts in the inventory get their certificate signed.
+- name: Sign the certificates of the agents
+  ansible.builtin.command: /opt/puppetlabs/bin/puppetserver ca sign --certname {{ item }}
+  args:
+    creates: "/etc/puppetlabs/puppetserver/ca/signed/{{ item }}.pem"
+  loop: "{{ foreman_agent_certnames }}"
+  # The request arrives a few seconds after the agent has started.
+  register: foreman_sign
+  until: foreman_sign is succeeded
+  retries: 12
+  delay: 10
