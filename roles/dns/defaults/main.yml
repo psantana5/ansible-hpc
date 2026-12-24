@@ -1,0 +1,4 @@
+---
+# Increase this when the zones change, so that secondary servers notice.
+dns_zone_serial: 2026122401
+dns_forwarders: []
