@@ -1,0 +1,119 @@
+---
+# What every Slurm node needs: a hostname that matches the inventory, name
+# resolution, an open cluster network, the same slurm UID and the same munge key.
+
+- name: Set the hostname
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Add cluster nodes to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ hostvars[item]['ansible_host'] }} {{ item }}"
+    regexp: "\\s{{ item }}$"
+  loop: "{{ groups['slurm'] }}"
+
+# srun and MPI use random ports between the nodes.
+- name: Allow all traffic from the cluster network
+  ansible.posix.firewalld:
+    source: "{{ cluster_network }}"
+    zone: trusted
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Create slurm group
+  ansible.builtin.group:
+    name: slurm
+    gid: "{{ slurm_gid }}"
+    system: true
+
+- name: Create slurm user
+  ansible.builtin.user:
+    name: slurm
+    uid: "{{ slurm_uid }}"
+    group: slurm
+    system: true
+    shell: /sbin/nologin
+
+- name: Install munge
+  ansible.builtin.package:
+    name: munge
+
+- name: Install openssl on the database node
+  ansible.builtin.package:
+    name: openssl
+  when: inventory_hostname == groups['slurmdbd'][0]
+
+- name: Generate the munge key on the database node
+  ansible.builtin.shell:
+    cmd: umask 077 && openssl rand -out /etc/munge/munge.key 1024
+    creates: /etc/munge/munge.key
+  when: inventory_hostname == groups['slurmdbd'][0]
+
+- name: Copy the munge key from the database node
+  when: inventory_hostname != groups['slurmdbd'][0]
+  block:
+    - name: Create a private temporary directory on the control machine
+      ansible.builtin.tempfile:
+        state: directory
+      delegate_to: localhost
+      become: false
+      register: slurm_common_tmp
+      changed_when: false
+
+    - name: Fetch the munge key
+      ansible.builtin.fetch:
+        src: /etc/munge/munge.key
+        dest: "{{ slurm_common_tmp.path }}/munge.key"
+        flat: true
+      delegate_to: "{{ groups['slurmdbd'][0] }}"
+      changed_when: false
+
+    - name: Install the munge key
+      ansible.builtin.copy:
+        src: "{{ slurm_common_tmp.path }}/munge.key"
+        dest: /etc/munge/munge.key
+        owner: munge
+        group: munge
+        mode: "0400"
+      notify: Restart munge
+  always:
+    - name: Remove the temporary directory
+      ansible.builtin.file:
+        path: "{{ slurm_common_tmp.path }}"
+        state: absent
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      when: slurm_common_tmp.path is defined
+
+- name: Set owner and mode of the munge key
+  ansible.builtin.file:
+    path: /etc/munge/munge.key
+    owner: munge
+    group: munge
+    mode: "0400"
+
+- name: Start munge
+  ansible.builtin.service:
+    name: munge
+    state: started
+    enabled: true
+
+# Before the directories, because the packages change who owns /var/log/slurm.
+- name: Install Slurm packages
+  ansible.builtin.package:
+    name: "{{ slurm_common_packages }}"
+
+- name: Create Slurm directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop:
+    - /etc/slurm
+    - /var/log/slurm
+    - /var/spool/slurm
