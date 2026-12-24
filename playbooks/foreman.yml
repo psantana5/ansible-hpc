@@ -1,0 +1,31 @@
+---
+- name: Foreman server
+  hosts: foreman_server
+  become: true
+  tasks:
+    - name: Install Foreman
+      ansible.builtin.import_role:
+        name: foreman
+        tasks_from: server
+
+- name: Puppet agents
+  hosts: all:!foreman_server:!proxmox
+  become: true
+  tasks:
+    - name: Install the Puppet agent
+      ansible.builtin.import_role:
+        name: foreman
+        tasks_from: agent
+
+- name: Puppet certificates
+  hosts: foreman_server
+  become: true
+  tasks:
+    - name: Sign certificates
+      ansible.builtin.import_role:
+        name: foreman
+        tasks_from: sign_certs
+      vars:
+        foreman_agent_certnames: >-
+          {{ groups['all'] | difference(groups['foreman_server'] + groups['proxmox'])
+             | product([base_domain]) | map('join', '.') | list }}
