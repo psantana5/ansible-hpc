@@ -1,0 +1,13 @@
+---
+hpl_version: "2.3"
+hpl_url: "https://www.netlib.org/benchmark/hpl/hpl-{{ hpl_version }}.tar.gz"
+hpl_dir: /opt/hpl
+hpl_user: hpluser
+hpl_run_benchmark: true
+
+# One MPI rank per physical core, on each node separately.
+hpl_ranks: "{{ ansible_processor_count * ansible_processor_cores }}"
+# Problem size and block size. N should fill about 80% of the memory:
+# sqrt(memory in bytes * 0.8 / 8), rounded down to a multiple of NB.
+hpl_nb: 192
+hpl_n: "{{ (((ansible_memtotal_mb * 1024 * 1024 * 0.8 / 8) ** 0.5) // hpl_nb | int * hpl_nb) | int }}"
