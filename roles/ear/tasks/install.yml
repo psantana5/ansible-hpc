@@ -37,11 +37,12 @@
     chdir: "{{ ear_src_dir }}"
     creates: "{{ ear_install_path }}/sbin/eard"
 
-# The daemons set the mode themselves.
+# The daemons set this mode when they start.
 - name: Create the runtime directory
   ansible.builtin.file:
     path: "{{ ear_tmp }}"
     state: directory
+    mode: "1777"
 
 # EAR ships its own unit files. They are written for this prefix by configure.
 - name: Install the systemd units
