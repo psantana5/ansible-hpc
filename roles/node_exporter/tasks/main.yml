@@ -1,48 +1,40 @@
 ---
-- name: Open node_exporter port in firewall
-  firewalld:
-    port: 9100/tcp
-    permanent: yes
-    state: enabled
-  notify: reload firewall
+- name: Install tar
+  ansible.builtin.package:
+    name: tar
 
-- name: Download Node Exporter
-  get_url:
-    url: https://github.com/prometheus/node_exporter/releases/download/v1.6.1/node_exporter-1.6.1.linux-amd64.tar.gz
-    dest: /tmp/node_exporter.tar.gz
-    mode: "0644"
-
-- name: Extract Node Exporter
-  unarchive:
-    src: /tmp/node_exporter.tar.gz
-    dest: /tmp
-    remote_src: yes
-
-- name: Create textfile collector directory
-  file:
-    path: /var/lib/node_exporter/textfile_collector
-    state: directory
-    mode: '0755'
+- name: Download node_exporter
+  ansible.builtin.unarchive:
+    src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-amd64.tar.gz"
+    dest: /opt
+    remote_src: true
     owner: root
     group: root
+    creates: "/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter"
 
-- name: Copy Node Exporter binary
-  copy:
-    src: /tmp/node_exporter-1.6.1.linux-amd64/node_exporter
-    dest: /usr/local/bin/node_exporter
+- name: Create the textfile collector directory
+  ansible.builtin.file:
+    path: "{{ node_exporter_textfile_dir }}"
+    state: directory
     mode: "0755"
-    remote_src: yes
 
-- name: Create Node Exporter systemd service
-  template:
+- name: Install the systemd unit
+  ansible.builtin.template:
     src: node_exporter.service.j2
     dest: /etc/systemd/system/node_exporter.service
     mode: "0644"
-  notify: restart node_exporter
+  notify: Restart node_exporter
 
-- name: Start and enable Node Exporter service
-  systemd:
+- name: Start node_exporter
+  ansible.builtin.systemd:
     name: node_exporter
     state: started
-    enabled: yes
-    daemon_reload: yes
+    enabled: true
+    daemon_reload: true
+
+- name: Open the node_exporter port
+  ansible.posix.firewalld:
+    port: 9100/tcp
+    permanent: true
+    immediate: true
+    state: enabled
