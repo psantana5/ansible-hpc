@@ -1,0 +1,4 @@
+---
+monitoring_dir: /opt/monitoring
+prometheus_image: prom/prometheus:v2.53.4
+grafana_image: grafana/grafana:11.6.0
