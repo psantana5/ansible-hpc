@@ -1,0 +1,6 @@
+---
+- name: NFS server
+  hosts: nfs_servers
+  become: true
+  roles:
+    - nfs_server
