@@ -1,0 +1,6 @@
+---
+- name: DNS server
+  hosts: dns_servers
+  become: true
+  roles:
+    - dns
