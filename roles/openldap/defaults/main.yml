@@ -1,0 +1,15 @@
+---
+ldap_config_dir: /etc/openldap
+ldap_data_dir: /var/lib/ldap
+ldap_tls_cert_path: /etc/pki/tls/certs/ldapserver.crt
+ldap_tls_key_path: /etc/pki/tls/private/ldapserver.key
+ldap_log_level: 256
+ldap_first_uid: 1001
+ldap_first_gid: 5001
+# Deletes the whole directory and creates it again.
+ldap_force_reinit: false
+ldap_indexes:
+  - objectClass eq
+  - uid eq,pres,sub
+  - cn,sn,givenName,mail eq,pres,sub
+  - uidNumber,gidNumber,memberUid eq
