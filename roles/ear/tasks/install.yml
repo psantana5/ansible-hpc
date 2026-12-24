@@ -20,7 +20,11 @@
     dest: "{{ ear_src_dir }}"
     version: "{{ ear_version }}"
     depth: 1
+    # The module cannot update a shallow clone of a tag.
+    update: false
 
+# EAR looks for mpi.h under the Open MPI prefix, but Rocky keeps it in
+# /usr/include. Do not add -j, the makefiles are not safe to run in parallel.
 - name: Build EAR
   ansible.builtin.shell:
     cmd: >-
@@ -28,15 +32,16 @@
       ./configure --prefix={{ ear_install_path }}
       --sysconfdir={{ ear_etc }} --localstatedir={{ ear_tmp }}
       MPICC=/usr/lib64/openmpi/bin/mpicc &&
-      make full && make install && make etc.install
+      make full MPI_CFLAGS=-I/usr/include/openmpi-x86_64 &&
+      make install && make etc.install
     chdir: "{{ ear_src_dir }}"
     creates: "{{ ear_install_path }}/sbin/eard"
 
+# The daemons set the mode themselves.
 - name: Create the runtime directory
   ansible.builtin.file:
     path: "{{ ear_tmp }}"
     state: directory
-    mode: "0755"
 
 # EAR ships its own unit files. They are written for this prefix by configure.
 - name: Install the systemd units
