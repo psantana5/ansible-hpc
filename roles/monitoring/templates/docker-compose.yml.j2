@@ -1,44 +1,32 @@
-version: '3'
-
 services:
   prometheus:
-    image: prom/prometheus:latest
+    image: {{ prometheus_image }}
     container_name: prometheus
     user: "1000:1000"
-    volumes:
-      - /opt/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - /opt/monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
-      - /opt/monitoring/prometheus/data:/prometheus
     command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--web.console.libraries=/etc/prometheus/console_libraries'
-      - '--web.console.templates=/etc/prometheus/consoles'
-      - '--web.enable-lifecycle'
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - ./prometheus/data:/prometheus
     ports:
       - "9090:9090"
     restart: unless-stopped
-    networks:
-      - monitoring
 
   grafana:
-    image: grafana/grafana:latest
+    image: {{ grafana_image }}
     container_name: grafana
     user: "1000:1000"
-    volumes:
-      - /opt/monitoring/grafana/data:/var/lib/grafana
-      - /opt/monitoring/grafana/provisioning:/etc/grafana/provisioning
-      - /opt/monitoring/grafana/dashboards:/etc/grafana/dashboards
     environment:
-      - GF_SECURITY_ADMIN_USER=admin
-      - GF_SECURITY_ADMIN_PASSWORD={{ vault_grafana_admin_password }}
-      - GF_USERS_ALLOW_SIGN_UP=false
+      GF_SECURITY_ADMIN_USER: admin
+      # Compose expands $ in values, so it has to be doubled.
+      GF_SECURITY_ADMIN_PASSWORD: {{ grafana_admin_password | replace('$', '$$') | to_json }}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./grafana/data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
     ports:
       - "3000:3000"
     restart: unless-stopped
-    networks:
-      - monitoring
-
-networks:
-  monitoring:
-    driver: bridge
