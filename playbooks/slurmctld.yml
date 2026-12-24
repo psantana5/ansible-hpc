@@ -1,0 +1,6 @@
+---
+- name: Slurm controller
+  hosts: slurmctld
+  become: true
+  roles:
+    - slurmctld
