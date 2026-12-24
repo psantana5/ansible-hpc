@@ -35,6 +35,8 @@
     group: slurm
     system: true
     shell: /sbin/nologin
+    # /home belongs to the NFS server.
+    create_home: false
 
 - name: Install munge
   ansible.builtin.package:
