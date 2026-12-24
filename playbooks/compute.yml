@@ -1,0 +1,6 @@
+---
+- name: Compute nodes
+  hosts: compute
+  become: true
+  roles:
+    - compute
