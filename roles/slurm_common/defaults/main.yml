@@ -1,0 +1,6 @@
+---
+slurm_uid: 990
+slurm_gid: 990
+# Set by the roles that depend on this one.
+slurm_common_packages:
+  - slurm
