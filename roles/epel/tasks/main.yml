@@ -1,5 +1,12 @@
 ---
-- name: Install EPEL repository
-  package:
-    name: epel-release
-    state: present
+- name: Install the EPEL repository
+  ansible.builtin.dnf:
+    name:
+      - epel-release
+      - dnf-plugins-core
+
+# Several packages in EPEL depend on this one.
+- name: Enable the CodeReady Builder repository
+  community.general.dnf_config_manager:
+    name: "{{ 'powertools' if ansible_distribution_major_version == '8' else 'crb' }}"
+    state: enabled
