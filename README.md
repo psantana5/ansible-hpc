@@ -36,7 +36,7 @@ The rest of `playbooks/` is optional and you run it separately:
 
 ## Usage
 
-You need Ansible 2.15 or later and root access over SSH on hosts with Rocky Linux 8 or 9.
+You need Ansible 2.15 or later and root access over SSH on your hosts. Rocky Linux 9 only: `site.yml` was tried once on Rocky Linux 8 with ansible-core 2.16 and failed.
 
 ```bash
 git clone https://github.com/psantana5/ansible-hpc.git
@@ -79,7 +79,6 @@ Not tested:
 - `foreman.yml`, `hardware-drivers.yml` and `proxmox-monitoring.yml`
 - `slurm-web.yml`, which stops with a message on this cluster. Slurm-web 8 needs Slurm 24.05 and EPEL 9 has 22.05.
 - `ear.yml` and `slurm-power-monitoring.yml` on real hardware
-- Rocky Linux 8
 
 ## Good to know
 
