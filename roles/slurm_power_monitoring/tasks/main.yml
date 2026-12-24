@@ -1,68 +1,25 @@
 ---
-- name: Install required packages
-  package:
-    name:
-      - python3
-      - python3-pip
-      - bc  # Required for the bash script calculations
-    state: present
+- name: Install Python
+  ansible.builtin.package:
+    name: python3
 
-- name: Install required Python packages
-  pip:
-    name:
-      - prometheus_client
-    state: present
+- name: Install the collector
+  ansible.builtin.copy:
+    src: power_metrics.py
+    dest: /usr/local/bin/power_metrics.py
+    mode: "0755"
+  notify: Restart power-metrics
 
-- name: Create scripts directory
-  file:
-    path: /opt/slurm/scripts
-    state: directory
-    mode: '0755'
-
-- name: Copy power metrics script
-  template:
-    src: power_metrics.py.j2
-    dest: /opt/slurm/scripts/power_metrics.py
-    mode: '0755'
-
-- name: Copy manual data collection script
-  template:
-    src: collect_power_data.sh.j2
-    dest: /opt/slurm/scripts/collect_power_data.sh
-    mode: '0755'
-
-- name: Copy systemd service file for Python collector
-  template:
-    src: power_metrics.service.j2
+- name: Install the systemd unit
+  ansible.builtin.copy:
+    src: power-metrics.service
     dest: /etc/systemd/system/power-metrics.service
-    mode: '0644'
-  notify: restart power metrics
+    mode: "0644"
+  notify: Restart power-metrics
 
-- name: Copy systemd service file for bash collector
-  template:
-    src: power-metrics-collector.service.j2
-    dest: /etc/systemd/system/power-metrics-collector.service
-    mode: '0644'
-  notify: restart power metrics collector
-
-- name: Create metrics directory
-  file:
-    path: /var/lib/node_exporter/textfile_collector
-    state: directory
-    mode: '0755'
-    owner: root
-    group: root
-
-- name: Enable and start power metrics service (Python)
-  systemd:
+- name: Start the collector
+  ansible.builtin.systemd:
     name: power-metrics
-    enabled: yes
     state: started
-    daemon_reload: yes
-
-- name: Enable and start power metrics collector service (Bash)
-  systemd:
-    name: power-metrics-collector
-    enabled: yes
-    state: started
-    daemon_reload: yes
+    enabled: true
+    daemon_reload: true
