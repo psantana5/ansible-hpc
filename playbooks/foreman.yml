@@ -2,6 +2,8 @@
 - name: Foreman server
   hosts: foreman_server
   become: true
+  roles:
+    - firewalld
   tasks:
     - name: Install Foreman
       ansible.builtin.import_role:
