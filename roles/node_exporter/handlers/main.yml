@@ -1,8 +1,6 @@
 ---
-- name: restart node_exporter
-  systemd:
+- name: Restart node_exporter
+  ansible.builtin.systemd:
     name: node_exporter
     state: restarted
-
-- name: reload firewall
-  command: firewall-cmd --reload
+    daemon_reload: true
