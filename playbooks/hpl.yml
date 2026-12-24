@@ -1,0 +1,7 @@
+---
+- name: HPL benchmark
+  hosts: compute
+  become: true
+  roles:
+    - epel
+    - hpl
