@@ -1,0 +1,7 @@
+---
+# Set enable_infiniband and/or enable_nvidia for the hosts that need them.
+- name: InfiniBand and NVIDIA drivers
+  hosts: compute
+  become: true
+  roles:
+    - hardware_drivers
