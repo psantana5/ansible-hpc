@@ -1,97 +1,51 @@
 ---
-# NFS Server installation role for Rocky Linux 8/9
-# This role only installs NFS server components, not configures them. Please refer to the global variables file when changing any of the settings.
+- name: Install NFS server
+  ansible.builtin.package:
+    name: nfs-utils
 
-- name: Install NFS server packages
-  package:
-    name: "{{ nfs_server_packages }}"
-    state: present
-
-- name: Enable required services
-  systemd:
-    name: "{{ item }}"
-    enabled: yes
-    state: started
-  loop: "{{ nfs_server_services }}"
-
-- name: Configure firewall for NFS
-  firewalld:
-    service: "{{ item }}"
-    permanent: yes
-    state: enabled
-    immediate: yes
-  loop: "{{ nfs_firewall_services }}"
-  when: ansible_facts.services['firewalld.service'] is defined and ansible_facts.services['firewalld.service'].state == 'running'
-
-- name: Ensure NFS directories have appropriate permissions
-  file:
-    path: /var/lib/nfs
-    state: directory
-    mode: '0755'
-    owner: root
-    group: root
-
-- name: Create HPC application directories
-  file:
+- name: Create shared directories
+  ansible.builtin.file:
     path: "{{ item }}"
     state: directory
-    mode: '0755'
-    owner: root
-    group: root
-  loop:
-    - /apps
-    - /apps/software
-    - /apps/libraries
-    - /apps/data
-    - /apps/spack
-    - /scratch
-    - /home
+    mode: "0755"
+  loop: "{{ nfs_directories }}"
 
-- name: Create Spack directory with appropriate permissions
-  file:
-    path: /apps/spack
+- name: Create scratch
+  ansible.builtin.file:
+    path: /scratch
     state: directory
-    mode: '0775'
-    owner: root
-    group: root
+    mode: "1777"
 
-- name: Configure NFS exports
-  template:
+- name: Configure exports
+  ansible.builtin.template:
     src: exports.j2
     dest: /etc/exports
-    owner: root
-    group: root
-    mode: '0644'
-  notify: reload nfs exports
+    mode: "0644"
+  notify: Reload exports
 
-- name: Set NFS server tuning parameters
-  sysctl:
-    name: "{{ item.key }}"
-    value: "{{ item.value }}"
-    state: present
-    reload: yes
-  loop:
-    - { key: 'sunrpc.tcp_slot_table_entries', value: '{{ nfs_tcp_slot_table_entries }}' }
-    - { key: 'sunrpc.udp_slot_table_entries', value: '{{ nfs_udp_slot_table_entries }}' }
-    - { key: 'net.ipv4.tcp_rmem', value: '{{ nfs_net_ipv4_tcp_rmem }}' }
-    - { key: 'net.ipv4.tcp_wmem', value: '{{ nfs_net_ipv4_tcp_wmem }}' }
-    - { key: 'net.core.rmem_max', value: '{{ nfs_net_core_rmem_max }}' }
-    - { key: 'net.core.wmem_max', value: '{{ nfs_net_core_wmem_max }}' }
-    - { key: 'net.core.netdev_max_backlog', value: '{{ net.core.netdev_max_backlog }}' }
-  when: ansible_distribution_major_version in ['8', '9']
-
-- name: Deploy optimized NFS server configuration
-  template:
+- name: Configure nfsd
+  ansible.builtin.template:
     src: nfs.conf.j2
     dest: /etc/nfs.conf
-    owner: root
-    group: root
-    mode: '0644'
+    mode: "0644"
   notify: Restart nfs-server
 
-- name: Block UDP for mountd (force TCP)
-  lineinfile:
-    path: /etc/sysconfig/nfs
-    line: 'MOUNTD_OPTIONS="--no-udp"'
-    create: yes
-  notify: Restart nfs-server
+- name: Tune network buffers
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/90-nfs-server.conf
+  loop: "{{ nfs_sysctl | dict2items }}"
+
+- name: Start NFS server
+  ansible.builtin.service:
+    name: nfs-server
+    state: started
+    enabled: true
+
+- name: Open the NFS service
+  ansible.posix.firewalld:
+    service: nfs
+    permanent: true
+    immediate: true
+    state: enabled
