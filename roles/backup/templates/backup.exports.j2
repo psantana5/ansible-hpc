@@ -1,0 +1,3 @@
+# {{ ansible_managed }}
+{{ backup_dir }}{% for host in (groups['slurmctld'] + groups['slurmdbd'] + groups['ldap_servers']) | unique %} {{ hostvars[host]['ansible_host'] }}(rw,sync,no_subtree_check,no_root_squash){% endfor %}
+
