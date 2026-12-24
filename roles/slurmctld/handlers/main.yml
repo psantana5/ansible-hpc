@@ -1,15 +1,5 @@
 ---
-- name: restart slurmctld
-  service:
+- name: Restart slurmctld
+  ansible.builtin.service:
     name: slurmctld
-    state: restarted
-
-- name: reload firewall
-  service:
-    name: firewalld
-    state: reloaded
-
-- name: restart munge
-  service:
-    name: munge
     state: restarted
