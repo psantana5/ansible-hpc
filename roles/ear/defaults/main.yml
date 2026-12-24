@@ -12,3 +12,6 @@ ear_db_name: EAR
 ear_policy: monitoring
 ear_max_khz: 2400000
 ear_min_khz: 1000000
+# Where node power comes from. energy_nm.so needs IPMI with Intel Node Manager,
+# energy_rapl.so only needs RAPL.
+ear_energy_plugin: energy_nm.so
