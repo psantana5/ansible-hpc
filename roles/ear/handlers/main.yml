@@ -1,18 +1,14 @@
 ---
-- name: Reiniciar EAR daemon
-  service:
+- name: Restart eard
+  ansible.builtin.systemd:
     name: eard
     state: restarted
-  ignore_errors: yes
+    daemon_reload: true
+  when: inventory_hostname in groups['ear_nodes']
 
-- name: Reiniciar SLURM
-  service:
-    name: "{{ item }}"
+- name: Restart eardbd
+  ansible.builtin.systemd:
+    name: eardbd
     state: restarted
-  loop:
-    - slurmctld
-    - slurmd
-  ignore_errors: yes
-
-- name: Recargar systemd
-  shell: systemctl daemon-reload
+    daemon_reload: true
+  when: inventory_hostname in groups['ear_manager']
