@@ -1,0 +1,50 @@
+---
+- name: Install build dependencies
+  ansible.builtin.package:
+    name:
+      - git
+      - gcc
+      - make
+      - autoconf
+      - automake
+      - libtool
+      - gsl-devel
+      - mariadb-connector-c-devel
+      - openmpi-devel
+      - slurm-devel
+      - which  # used by configure to find the compiler
+
+- name: Get the EAR source
+  ansible.builtin.git:
+    repo: https://github.com/eas4dc/EAR.git
+    dest: "{{ ear_src_dir }}"
+    version: "{{ ear_version }}"
+    depth: 1
+
+- name: Build EAR
+  ansible.builtin.shell:
+    cmd: >-
+      autoreconf -i &&
+      ./configure --prefix={{ ear_install_path }}
+      --sysconfdir={{ ear_etc }} --localstatedir={{ ear_tmp }}
+      MPICC=/usr/lib64/openmpi/bin/mpicc &&
+      make full && make install && make etc.install
+    chdir: "{{ ear_src_dir }}"
+    creates: "{{ ear_install_path }}/sbin/eard"
+
+- name: Create the runtime directory
+  ansible.builtin.file:
+    path: "{{ ear_tmp }}"
+    state: directory
+    mode: "0755"
+
+# EAR ships its own unit files. They are written for this prefix by configure.
+- name: Install the systemd units
+  ansible.builtin.copy:
+    src: "{{ ear_src_dir }}/etc/systemd/{{ item }}.service"
+    dest: "/etc/systemd/system/{{ item }}.service"
+    remote_src: true
+    mode: "0644"
+  loop:
+    - eard
+    - eardbd
