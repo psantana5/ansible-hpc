@@ -1,0 +1,18 @@
+---
+- name: Node exporter
+  hosts: slurm
+  become: true
+  roles:
+    - node_exporter
+
+- name: Slurm exporter
+  hosts: slurmctld
+  become: true
+  roles:
+    - slurm_exporter
+
+- name: Prometheus and Grafana
+  hosts: monitoring_servers
+  become: true
+  roles:
+    - monitoring
