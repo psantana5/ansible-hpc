@@ -1,18 +1,50 @@
 ---
-- name: Include installation tasks
-  include_tasks: install.yml
-  tags:
-    - backup
-    - backup_install
+- name: Install rsync, cron and NFS tools
+  ansible.builtin.package:
+    name:
+      - rsync
+      - cronie
+      - nfs-utils
 
-- name: Include configuration tasks
-  include_tasks: configure.yml
-  tags:
-    - backup
-    - backup_configure
+- name: Create the backup directory
+  ansible.builtin.file:
+    path: "{{ backup_dir }}"
+    state: directory
+    mode: "0700"
+  when: inventory_hostname == groups['nfs_servers'][0]
 
-- name: Include backup tasks
-  include_tasks: backup.yml
-  tags:
-    - backup
-    - backup_run
+- name: Export the backup directory
+  ansible.builtin.template:
+    src: backup.exports.j2
+    dest: /etc/exports.d/backup.exports
+    mode: "0644"
+  when: inventory_hostname == groups['nfs_servers'][0]
+  notify: Reload exports
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Mount the backup directory
+  ansible.posix.mount:
+    path: "{{ backup_dir }}"
+    src: "{{ nfs_server_host }}:{{ backup_dir }}"
+    fstype: nfs
+    opts: rw,hard,_netdev
+    state: mounted
+  when: inventory_hostname != groups['nfs_servers'][0]
+
+- name: Install the backup script
+  ansible.builtin.template:
+    src: hpc-backup.sh.j2
+    dest: /usr/local/sbin/hpc-backup
+    mode: "0700"
+
+# Cron mails the output to root, and the script only prints errors.
+- name: Run the backup every night
+  ansible.builtin.cron:
+    name: hpc backup
+    cron_file: hpc-backup
+    user: root
+    hour: "{{ backup_hour }}"
+    minute: "0"
+    job: /usr/local/sbin/hpc-backup
