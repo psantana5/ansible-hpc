@@ -30,7 +30,7 @@ The rest of `playbooks/` is optional and you run it separately:
 | `slurm-power-monitoring.yml` | Power per node and per job, measured with RAPL where the CPU has it |
 | `proxmox-monitoring.yml` | Estimated power per virtual machine |
 | `ear.yml` | Energy Aware Runtime |
-| `slurm-web.yml` | The Slurm-web interface |
+| `slurm-web.yml` | The Slurm-web interface, needs a newer Slurm than EPEL has |
 | `hardware-drivers.yml` | NVIDIA and InfiniBand drivers |
 | `foreman.yml` | Foreman, with Puppet agents on the other hosts |
 
@@ -65,16 +65,20 @@ To run one part again, use its playbook or a tag: `ansible-playbook site.yml --t
 
 CI checks syntax, lint and the Python scripts. It does not install anything.
 
-In December 2026 these playbooks were run on Rocky Linux 9 containers: `dns.yml`, `openldap.yml`, `ldap-client.yml`, `slurmdbd.yml`, `slurmctld.yml`, `compute.yml`, `login.yml`, `reporting.yml`, `slurm-power-monitoring.yml` and the exporters in `monitoring.yml`. LDAP users could run jobs on two nodes. The cgroup plugins were replaced in that test, because they do not work in a container.
+In December 2026 these were run on five Rocky Linux 9 virtual machines:
 
-Not tested since the last rewrite:
+- `site.yml` and `verify.yml`. A second run of `site.yml` changed nothing. LDAP users could log in with a password and run jobs on two nodes, with the real cgroup plugins and their home directory on NFS. SELinux was enforcing.
+- `backups.yml`, including the rotation of `/home`. Restoring was not tried.
+- `hpl.yml` on one node, with a small problem size.
+- `spack.yml`, without building any packages.
+- `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
+- `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
 
-- NFS and autofs, and the home directories that `ldap-client.yml` creates on the NFS server
-- the Prometheus and Grafana containers
-- `backups.yml` as a playbook (the script worked for the database and LDAP, but not tried for `/home`)
-- `hpl.yml` and `spack.yml`
-- `ear.yml`, which has only been compared with the EAR 7.5.3 source
-- `foreman.yml`, `hardware-drivers.yml`, `proxmox-monitoring.yml` and `slurm-web.yml`
+Not tested:
+
+- `foreman.yml`, `hardware-drivers.yml` and `proxmox-monitoring.yml`
+- `slurm-web.yml`, which stops with a message on this cluster. Slurm-web 8 needs Slurm 24.05 and EPEL 9 has 22.05.
+- `ear.yml` and `slurm-power-monitoring.yml` on real hardware
 - Rocky Linux 8
 
 ## Good to know
@@ -83,6 +87,7 @@ Not tested since the last rewrite:
 - `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
 - Slurm comes from EPEL, so the version depends on the Rocky release.
+- `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
 - LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
 - LDAP users are created without a password. Set one with `ldappasswd`.
 - `/scratch` and `/apps/spack` are exported with `no_root_squash`, so root on any node is root there.
