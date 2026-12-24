@@ -1,0 +1,6 @@
+---
+- name: Slurm accounting database
+  hosts: slurmdbd
+  become: true
+  roles:
+    - slurmdbd
