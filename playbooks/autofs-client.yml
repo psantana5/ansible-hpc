@@ -1,0 +1,6 @@
+---
+- name: Shared directories
+  hosts: compute:login
+  become: true
+  roles:
+    - autofs
