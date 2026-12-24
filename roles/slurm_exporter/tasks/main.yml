@@ -1,0 +1,41 @@
+---
+- name: Install tar
+  ansible.builtin.package:
+    name: tar
+
+- name: Install Go
+  ansible.builtin.unarchive:
+    src: "https://go.dev/dl/go{{ slurm_exporter_go_version }}.linux-amd64.tar.gz"
+    dest: /usr/local
+    remote_src: true
+    creates: /usr/local/go/bin/go
+
+- name: Build prometheus-slurm-exporter
+  ansible.builtin.command:
+    cmd: /usr/local/go/bin/go install github.com/rivosinc/prometheus-slurm-exporter@{{ slurm_exporter_version }}
+    creates: /usr/local/bin/prometheus-slurm-exporter
+  environment:
+    GOBIN: /usr/local/bin
+    GOPATH: /var/cache/go
+    GOCACHE: /var/cache/go-build
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: slurm-exporter.service.j2
+    dest: /etc/systemd/system/slurm-exporter.service
+    mode: "0644"
+  notify: Restart slurm-exporter
+
+- name: Start slurm-exporter
+  ansible.builtin.systemd:
+    name: slurm-exporter
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Open the slurm-exporter port
+  ansible.posix.firewalld:
+    port: "{{ slurm_exporter_port }}/tcp"
+    permanent: true
+    immediate: true
+    state: enabled
