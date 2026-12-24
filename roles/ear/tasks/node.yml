@@ -1,0 +1,37 @@
+---
+- name: Load IPMI modules
+  community.general.modprobe:
+    name: "{{ item }}"
+    state: present
+    persistent: present
+  loop:
+    - ipmi_devintf
+    - ipmi_si
+  register: ear_modprobe
+  # Virtual machines have no IPMI device.
+  failed_when: ear_modprobe is failed and ansible_virtualization_role != 'guest'
+
+# These coefficients are all zero, which is enough for monitoring. To use
+# min_energy or min_time you have to measure real ones on your hardware.
+- name: Create placeholder coefficients
+  ansible.builtin.command:
+    cmd: "{{ ear_install_path }}/bin/tools/coeffs_null null {{ ear_max_khz }} {{ ear_min_khz }}"
+    chdir: "{{ ear_etc }}/ear/coeffs"
+    creates: "{{ ear_etc }}/ear/coeffs/coeffs.null.default"
+
+- name: Load the EAR plugin in Slurm
+  ansible.builtin.lineinfile:
+    path: /etc/slurm/plugstack.conf
+    line: >-
+      optional {{ ear_install_path }}/lib/earplug.so prefix={{ ear_install_path }}
+      sysconfdir={{ ear_etc }} localstatedir={{ ear_tmp }} default=off
+    regexp: earplug\.so
+    create: true
+    mode: "0644"
+
+- name: Start eard
+  ansible.builtin.systemd:
+    name: eard
+    state: started
+    enabled: true
+    daemon_reload: true
