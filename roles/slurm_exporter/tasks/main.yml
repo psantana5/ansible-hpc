@@ -19,6 +19,14 @@
     GOPATH: /var/cache/go
     GOCACHE: /var/cache/go-build
 
+# go install moves the file from /tmp, and it keeps a label that systemd may not run.
+- name: Set the SELinux type of the exporter
+  ansible.builtin.file:
+    path: /usr/local/bin/prometheus-slurm-exporter
+    mode: "0755"
+    setype: bin_t
+  notify: Restart slurm-exporter
+
 - name: Install the systemd unit
   ansible.builtin.template:
     src: slurm-exporter.service.j2
