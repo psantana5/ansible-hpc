@@ -1,51 +1,27 @@
 ---
-# Install NFS client packages
-- name: Install NFS client packages
-  package:
-    name:
-      - nfs-utils
-      - rpcbind
-    state: present
+- name: Install NFS client
+  ansible.builtin.package:
+    name: nfs-utils
 
-# Ensure mount points exist
-- name: Ensure mount points exist
-  file:
-    path: "{{ item }}"
-    state: directory
-    mode: '0755'
-  loop:
-    - /apps
-    - /scratch
-    - /home
-    - /opt/spack
-
-# Back up existing local Spack if it exists
-- name: Check if local Spack exists
-  stat:
-    path: /opt/spack
-  register: local_spack
-
-- name: Backup existing Spack installation if it exists
-  command: mv /opt/spack /opt/spack.local.bak
-  args:
-    removes: /opt/spack
-  when: local_spack.stat.exists and local_spack.stat.isdir
-
-# Mount Spack directory
-- name: Mount Spack directory
-  mount:
-    path: /opt/spack
-    src: "{{ nfs_server_host }}:/apps/spack"
+# /home and /apps are mounted by the autofs role.
+- name: Mount scratch and Spack
+  ansible.posix.mount:
+    path: "{{ item.path }}"
+    src: "{{ nfs_server_host }}:{{ item.src }}"
     fstype: nfs
-    opts: rw,sync,hard,intr,rsize=1048576,wsize=1048576,noatime,nodiratime
+    opts: rw,hard,noatime,_netdev
     state: mounted
+  loop:
+    - {path: /scratch, src: /scratch}
+    - {path: /opt/spack, src: /apps/spack}
+  loop_control:
+    label: "{{ item.path }}"
 
-# Create Spack environment file for users
-- name: Create Spack environment file
-  copy:
+- name: Load Spack in login shells
+  ansible.builtin.copy:
     dest: /etc/profile.d/spack.sh
     content: |
-      # Use the centralized Spack installation
-      export SPACK_ROOT=/opt/spack
-      . $SPACK_ROOT/share/spack/setup-env.sh
-    mode: '0644'
+      if [ -r /opt/spack/share/spack/setup-env.sh ]; then
+          . /opt/spack/share/spack/setup-env.sh
+      fi
+    mode: "0644"
