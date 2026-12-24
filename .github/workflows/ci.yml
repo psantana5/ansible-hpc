@@ -1,0 +1,26 @@
+---
+name: CI
+
+"on":
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible-core ansible-lint yamllint
+      - run: ansible-galaxy collection install -r requirements.yml
+      - run: cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
+      - run: yamllint --strict .
+      - run: ansible-lint
+      - run: ansible-playbook --syntax-check site.yml playbooks/*.yml
+      - run: python3 -m unittest discover tests
+      - run: shellcheck scripts/*.sh examples/*.sh
