@@ -11,6 +11,8 @@ DBPort=3306
 NodeDaemonPort=50001
 NodeDaemonPowermonFreq=60
 NodeUseLog=1
+# 0 keeps turbo available. The EAR default is 1.
+NodeDaemonMinPstate=0
 
 DBDaemonPortTCP=50002
 DBDaemonPortSecTCP=50003
@@ -33,5 +35,5 @@ Policy=monitoring Settings=0 DefaultPstate=0 Privileged=0
 Policy=min_time Settings=0.7 DefaultPstate=4 Privileged=1
 Policy=min_energy Settings=0.05 DefaultPstate=0 Privileged=1
 
-Tag=CPU default=yes max_power=5000 min_power=50 error_power=5000 coeffs=coeffs.null.default energy_plugin=energy_nm.so
+Tag=CPU default=yes max_power=5000 min_power=50 error_power=5000 coeffs=coeffs.null.default energy_plugin={{ ear_energy_plugin }}
 Island=0 Nodes={{ groups['ear_nodes'] | join(',') }} EARDBD_IP={{ groups['ear_manager'][0] }} tag=CPU
