@@ -1,0 +1,19 @@
+---
+- name: Create the EAR database
+  ansible.builtin.command:
+    argv:
+      - "{{ ear_install_path }}/sbin/edb_create"
+      - -r
+      - -P
+      - "{{ mysql_root_password }}"
+    creates: "/var/lib/mysql/{{ ear_db_name }}"
+  environment:
+    EAR_ETC: "{{ ear_etc }}"
+  no_log: true
+
+- name: Start eardbd
+  ansible.builtin.systemd:
+    name: eardbd
+    state: started
+    enabled: true
+    daemon_reload: true
