@@ -1,6 +1,0 @@
----
-- name: restart grafana
-  systemd:
-    name: grafana-server
-    state: restarted
-    daemon_reload: yes
