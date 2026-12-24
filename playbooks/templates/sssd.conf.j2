@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[sssd]
+services = nss, pam
+domains = default
+
+[domain/default]
+id_provider = ldap
+auth_provider = ldap
+chpass_provider = ldap
+ldap_uri = ldap://{{ ldap_server }}/
+ldap_search_base = {{ ldap_base_dn }}
+ldap_id_use_start_tls = true
+ldap_tls_reqcert = {{ ldap_tls_reqcert }}
+cache_credentials = true
