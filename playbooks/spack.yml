@@ -12,3 +12,11 @@
   become: true
   roles:
     - nfs_client
+  post_tasks:
+    - name: Explain how to use Spack
+      ansible.builtin.debug:
+        msg:
+          - Install packages on the NFS server, from /apps/spack. The nodes see them right away.
+          - The first "spack load" of each user takes a few minutes and about 1 GB of memory. Later loads take seconds.
+          - Programs also run by their full path, without "spack load".
+      run_once: true
