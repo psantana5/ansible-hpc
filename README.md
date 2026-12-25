@@ -77,10 +77,12 @@ In December 2026 these were run on five Rocky Linux 9 virtual machines:
 - `spack.yml`, without building any packages.
 - `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
 - `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
+- `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot. Updating the kernel afterwards was not tried.
 
 Not tested:
 
-- `foreman.yml`, `hardware-drivers.yml` and `proxmox-monitoring.yml`
+- `foreman.yml` and `proxmox-monitoring.yml`
+- `hardware-drivers.yml` with `enable_nvidia`, and InfiniBand traffic on real cards
 - `slurm-web.yml`, which stops with a message on this cluster. Slurm-web 8 needs Slurm 24.05 and EPEL 9 has 22.05.
 - `ear.yml` and `slurm-power-monitoring.yml` on real hardware
 
