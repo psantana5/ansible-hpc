@@ -2,6 +2,8 @@
 
 `playbooks/backups.yml` writes one directory per host and day to `/export/backup`. These steps put the data back on servers that are still installed. On a new server, run `site.yml` and `backups.yml` first.
 
+**The backups are on the NFS server, the same machine as `/home`.** They help when someone deletes a file or an upgrade goes wrong. If that machine breaks, `/home` and all the backups can be lost together. That is fine for a lab. For anything else, also copy `/export/backup` to another machine.
+
 On the host you restore, set its name in the inventory and the day you want. The name can differ from the hostname.
 
 ```bash
