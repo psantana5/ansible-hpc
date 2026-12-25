@@ -76,7 +76,7 @@ In December 2026 these were run on five Rocky Linux 9 virtual machines:
 - `spack.yml`, without building any packages.
 - `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
 - `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
-- `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot. Updating the kernel afterwards was not tried.
+- `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot, and `dnf update` rebuilds them for a new kernel.
 
 Not tested:
 
