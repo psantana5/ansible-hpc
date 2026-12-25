@@ -90,6 +90,7 @@ Not tested:
 - `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
 - Slurm comes from EPEL, which has 22.05 for Rocky Linux 9.
+- DOCA-OFED replaces the kernel's RDMA core. Rocky's own RDMA modules for ConnectX-3 (`mlx4_ib`) and Broadcom (`bnxt_re`) do not load after that, so only set `enable_infiniband` on nodes with ConnectX-4 or newer.
 - `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
 - LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
 - LDAP users are created without a password. Set one with `ldappasswd`.
