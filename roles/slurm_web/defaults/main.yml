@@ -1,6 +1,0 @@
----
-# Slurm-web has no login by default, so the gateway only listens on localhost.
-# Reach it with: ssh -L 5011:localhost:5011 <controller>
-slurm_web_interface: localhost
-slurm_web_version: 8
-slurm_web_min_slurm: "24.05"

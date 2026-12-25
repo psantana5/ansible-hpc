@@ -34,7 +34,6 @@ The rest of `playbooks/` is optional and you run it separately:
 | `slurm-power-monitoring.yml` | Power per node and per job, measured with RAPL where the CPU has it |
 | `proxmox-monitoring.yml` | Estimated power per virtual machine |
 | `ear.yml` | Energy Aware Runtime |
-| `slurm-web.yml` | The Slurm-web interface, needs a newer Slurm than EPEL has |
 | `hardware-drivers.yml` | NVIDIA and InfiniBand drivers |
 | `foreman.yml` | Foreman, with Puppet agents on the other hosts |
 
@@ -83,7 +82,6 @@ Not tested:
 
 - `foreman.yml` and `proxmox-monitoring.yml`
 - `hardware-drivers.yml` with `enable_nvidia`, and InfiniBand traffic on real cards
-- `slurm-web.yml`, which stops with a message on this cluster. Slurm-web 8 needs Slurm 24.05 and EPEL 9 has 22.05.
 - `ear.yml` and `slurm-power-monitoring.yml` on real hardware
 
 ## Good to know

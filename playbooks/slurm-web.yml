@@ -1,6 +1,0 @@
----
-- name: Slurm-web
-  hosts: slurmctld
-  become: true
-  roles:
-    - slurm_web
