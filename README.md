@@ -90,6 +90,7 @@ Not tested:
 - `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
 - Slurm comes from EPEL, which has 22.05 for Rocky Linux 9.
+- MariaDB may use up to 1 GB of memory for its cache. On a small database server, set `mariadb_buffer_pool_size` lower. The tests used `128M`.
 - DOCA-OFED replaces the kernel's RDMA core. Rocky's own RDMA modules for ConnectX-3 (`mlx4_ib`) and Broadcom (`bnxt_re`) do not load after that, so only set `enable_infiniband` on nodes with ConnectX-4 or newer.
 - The first `spack load` of each user reads every package file over NFS. It took two minutes and about 1 GB of memory in the test, and later loads took four seconds. Programs also run by their full path, without `spack load`.
 - `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
