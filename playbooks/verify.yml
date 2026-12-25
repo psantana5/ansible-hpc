@@ -1,0 +1,60 @@
+---
+# Checks a running cluster. Changes nothing, apart from one short test job.
+- name: Accounting database
+  hosts: slurmdbd
+  become: true
+  tasks:
+    - name: Read service states
+      ansible.builtin.service_facts:
+
+    - name: Check that MariaDB and slurmdbd are running
+      ansible.builtin.assert:
+        that: ansible_facts.services[item ~ '.service'].state == 'running'
+      loop:
+        - mariadb
+        - slurmdbd
+
+- name: Slurm
+  hosts: slurmctld
+  become: true
+  tasks:
+    - name: Check that the controller answers
+      ansible.builtin.command: scontrol ping
+      register: verify_ping
+      changed_when: false
+      failed_when: "'UP' not in verify_ping.stdout"
+
+    - name: Run hostname on every compute node
+      ansible.builtin.command: >-
+        srun --immediate=60 --time=1 --nodes={{ groups['compute'] | length }} --ntasks-per-node=1 hostname -s
+      register: verify_srun
+      changed_when: false
+      failed_when: verify_srun.stdout_lines | sort != groups['compute'] | sort
+
+    - name: Check that accounting works
+      ansible.builtin.command: sacctmgr -nP show cluster format=cluster
+      register: verify_acct
+      changed_when: false
+      failed_when: slurm_cluster_name not in verify_acct.stdout_lines
+
+- name: Users and shared directories
+  hosts: compute:login
+  become: true
+  tasks:
+    - name: Look up a user from LDAP
+      ansible.builtin.command: getent passwd {{ slurm_groups[0].members[0] }}
+      changed_when: false
+
+    - name: Check that scratch is mounted
+      ansible.builtin.command: findmnt -t nfs,nfs4 /scratch
+      changed_when: false
+
+- name: Monitoring
+  hosts: monitoring_servers
+  tasks:
+    - name: Ask Prometheus for targets that are down
+      ansible.builtin.uri:
+        url: http://localhost:9090/api/v1/query?query=up==0
+        return_content: true
+      register: verify_targets
+      failed_when: verify_targets.status != 200 or verify_targets.json.data.result | length > 0

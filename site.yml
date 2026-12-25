@@ -1,47 +1,44 @@
 ---
-# Main playbook for HPC Cluster Deployment
-# This is the entry point for the entire deployment
-
-- name: Include core infrastructure playbooks
-  import_playbook: playbooks/core/dns.yml
+- name: DNS
+  import_playbook: playbooks/dns.yml
   tags: dns
 
-- name: Include firewall configuration
-  import_playbook: playbooks/core/firewall.yml
-  tags: firewall
-
-- name: Include NFS server setup
-  import_playbook: playbooks/core/nfs-server.yml
+- name: NFS server
+  import_playbook: playbooks/nfs-server.yml
   tags: nfs
 
-- name: Include authentication playbooks
-  import_playbook: playbooks/auth/openldap.yml
+- name: OpenLDAP server
+  import_playbook: playbooks/openldap.yml
   tags: ldap
 
-- name: Include LDAP client configuration
-  import_playbook: playbooks/auth/ldap-client.yml
+- name: LDAP clients
+  import_playbook: playbooks/ldap-client.yml
   tags: ldap-client
 
-- name: Include SLURM database setup
-  import_playbook: playbooks/slurm/slurmdbd.yml
+- name: Shared directories on the nodes
+  import_playbook: playbooks/autofs-client.yml
+  tags: nfs-client
+
+- name: Slurm database
+  import_playbook: playbooks/slurmdbd.yml
   tags: slurm-db
 
-- name: Include SLURM controller setup
-  import_playbook: playbooks/slurm/slurmctld.yml
+- name: Slurm controller
+  import_playbook: playbooks/slurmctld.yml
   tags: slurm-controller
 
-- name: Include compute node setup
-  import_playbook: playbooks/slurm/compute.yml
+- name: Compute nodes
+  import_playbook: playbooks/compute.yml
   tags: compute
 
-- name: Include login node setup
-  import_playbook: playbooks/slurm/login.yml
+- name: Login nodes
+  import_playbook: playbooks/login.yml
   tags: login
 
-- name: Include monitoring setup
-  import_playbook: playbooks/monitoring/monitoring.yml
+- name: Monitoring
+  import_playbook: playbooks/monitoring.yml
   tags: monitoring
 
-- name: Include reporting setup
-  import_playbook: playbooks/reporting/reporting.yml
+- name: Reporting
+  import_playbook: playbooks/reporting.yml
   tags: reporting

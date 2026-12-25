@@ -1,0 +1,17 @@
+---
+ear_version: v7.5.3
+ear_src_dir: /usr/local/src/ear
+ear_install_path: /opt/ear
+ear_tmp: /var/ear
+ear_etc: /etc
+# MariaDB only listens on localhost. The nodes send their data to eardbd.
+ear_db_host: 127.0.0.1
+ear_db_user: ear_daemon
+ear_db_commands_user: ear_commands
+ear_db_name: EAR
+ear_policy: monitoring
+ear_max_khz: 2400000
+ear_min_khz: 1000000
+# Where node power comes from. energy_nm.so needs IPMI with Intel Node Manager,
+# energy_rapl.so only needs RAPL.
+ear_energy_plugin: energy_nm.so

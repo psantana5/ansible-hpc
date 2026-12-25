@@ -1,6 +1,6 @@
 ---
 - name: Install OFED dependencies
-  package:
+  ansible.builtin.package:
     name:
       - perl
       - pciutils
@@ -9,25 +9,24 @@
       - make
       - rpm-build
       - redhat-rpm-config
-    state: present
+      - tar
 
-- name: Download OFED
-  get_url:
-    url: "{{ ofed_download_url }}"
-    dest: "/tmp/MLNX_OFED.tgz"
-    mode: '0644'
-  when: ofed_download_url is defined
+- name: Create the download directory
+  ansible.builtin.file:
+    path: /opt/mlnx_ofed
+    state: directory
+    mode: "0755"
 
-- name: Extract OFED
-  unarchive:
-    src: "/tmp/MLNX_OFED.tgz"
-    dest: "/tmp"
-    remote_src: yes
-  when: ofed_download_url is defined
+- name: Download and unpack OFED
+  ansible.builtin.unarchive:
+    src: "{{ ofed_download_url }}"
+    dest: /opt/mlnx_ofed
+    remote_src: true
+    extra_opts: [--strip-components=1]
+    creates: /opt/mlnx_ofed/mlnxofedinstall
 
-- name: Install OFED with OpenMPI support
-  shell: |
-    cd /tmp/MLNX_OFED_LINUX-*
-    ./mlnxofedinstall --with-mpi --force
-  args:
+- name: Install OFED
+  ansible.builtin.command:
+    cmd: ./mlnxofedinstall --hpc --force --without-fw-update
+    chdir: /opt/mlnx_ofed
     creates: /etc/infiniband/openib.conf

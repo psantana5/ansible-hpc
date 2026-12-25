@@ -1,0 +1,6 @@
+---
+- name: Proxmox power exporter
+  hosts: proxmox
+  become: true
+  roles:
+    - proxmox_monitoring

@@ -1,11 +1,9 @@
 [Unit]
-Description=Slurm Power Metrics Collector
-After=network.target
+Description=Node and Slurm job power metrics
+After=network-online.target
 
 [Service]
-Type=simple
-User=root
-ExecStart=/opt/slurm/scripts/power_metrics.py
+ExecStart=/usr/local/bin/power_metrics.py
 Restart=always
 RestartSec=10
 

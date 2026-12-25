@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+[report]
+output_dir = {{ reporting_output_dir }}
+recipient = {{ report_recipient }}
+
+[smtp]
+server = {{ smtp_server }}
+port = {{ smtp_port }}
+starttls = {{ smtp_use_tls | bool | lower }}
+username = {{ smtp_username }}
+password = {{ smtp_password }}
+from = {{ smtp_from }}
+
+[rates]
+currency = {{ currency_symbol }}
+cpu_hour = {{ cpu_hour_rate }}
+gpu_hour = {{ gpu_hour_rate }}
+mem_gb_hour = {{ mem_gb_hour_rate }}

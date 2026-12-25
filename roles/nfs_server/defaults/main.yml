@@ -1,0 +1,15 @@
+---
+nfs_threads: 128
+nfs_directories:
+  - /home
+  - /apps
+  - /apps/software
+  - /apps/libraries
+  - /apps/data
+  - /apps/spack
+nfs_sysctl:
+  net.ipv4.tcp_rmem: "4096 87380 16777216"
+  net.ipv4.tcp_wmem: "4096 87380 16777216"
+  net.core.rmem_max: "16777216"
+  net.core.wmem_max: "16777216"
+  net.core.netdev_max_backlog: "250000"

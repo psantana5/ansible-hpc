@@ -1,0 +1,53 @@
+---
+- name: Add the Foreman server to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ hostvars[groups['foreman_server'][0]]['ansible_host'] }} {{ foreman_hostname }}"
+    regexp: "\\s{{ foreman_hostname | regex_escape }}$"
+
+- name: Install chrony
+  ansible.builtin.dnf:
+    name: chrony
+
+- name: Configure chrony
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    mode: "0644"
+  notify: Restart chronyd
+
+- name: Start chrony
+  ansible.builtin.service:
+    name: chronyd
+    state: started
+    enabled: true
+
+- name: Add the Puppet repository
+  ansible.builtin.dnf:
+    name: "{{ puppet_repo_url }}"
+    disable_gpg_check: true
+
+- name: Install the Puppet agent
+  ansible.builtin.dnf:
+    name: puppet-agent
+
+- name: Configure the Puppet agent
+  community.general.ini_file:
+    path: /etc/puppetlabs/puppet/puppet.conf
+    section: agent
+    option: "{{ item.key }}"
+    value: "{{ item.value }}"
+    mode: "0644"
+  loop: "{{ foreman_agent_settings | dict2items }}"
+  vars:
+    foreman_agent_settings:
+      server: "{{ foreman_hostname }}"
+      certname: "{{ foreman_puppet_certname }}"
+      runinterval: 30m
+  notify: Restart puppet
+
+- name: Start the Puppet agent
+  ansible.builtin.service:
+    name: puppet
+    state: started
+    enabled: true

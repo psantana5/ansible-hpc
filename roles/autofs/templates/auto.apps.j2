@@ -1,2 +1,1 @@
-# AutoFS map for applications
-*       -ro,soft,intr,rsize=32768,wsize=32768    {{ nfs_server_host | default('filer01') }}:/apps/&
+*  -ro,hard  {{ nfs_server_host }}:/apps/&

@@ -1,0 +1,5 @@
+---
+proxmox_exporter_port: 9200
+# Watts. These are guesses, adjust them to your hardware.
+proxmox_power_idle: 30
+proxmox_power_vm_base: 5

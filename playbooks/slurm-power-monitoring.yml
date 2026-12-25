@@ -1,0 +1,6 @@
+---
+- name: Power metrics
+  hosts: compute
+  become: true
+  roles:
+    - slurm_power_monitoring

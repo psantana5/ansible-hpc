@@ -1,0 +1,10 @@
+---
+# Copy to vault.yml, set your own values, then encrypt it:
+#   ansible-vault encrypt inventory/group_vars/all/vault.yml
+# vault.yml is in .gitignore.
+vault_mysql_root_password: "change-me"
+vault_slurmdbd_db_password: "change-me"
+vault_ldap_root_password: "change-me"
+vault_grafana_admin_password: "change-me"
+vault_smtp_password: "change-me"
+vault_ear_db_password: "change-me"

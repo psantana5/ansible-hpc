@@ -1,396 +1,80 @@
-# roles/openldap/tasks/main.yml
 ---
-# Note: Variables are now defined in inventory/group_vars/main.yml
+- name: Enable the plus repository
+  community.general.dnf_config_manager:
+    name: plus
+    state: enabled
 
-# ----------------------------------------------------------------------
-# Phase 1: Prerequisites and Package Installation
-# ----------------------------------------------------------------------
-- name: Ensure SELinux is permissive (for setup only)
-  ansible.builtin.selinux:
-    policy: targeted
-    state: permissive
-  when: ansible_selinux.status == "enabled" and ansible_selinux.mode != "permissive"
-  notify: restart slapd service # Refers to a handler defined elsewhere
-
-- name: Enable Rocky Linux 'plus' repository
-  ansible.builtin.command: dnf config-manager --set-enabled plus
-  register: plus_repo_enabled
-
-- name: Update dnf cache
-  ansible.builtin.dnf:
-    update_cache: yes
-
-- name: Install OpenLDAP packages, dependencies, and firewall
+- name: Install OpenLDAP
   ansible.builtin.dnf:
     name:
       - openldap-servers
       - openldap-clients
-      - cyrus-sasl-devel
       - python3-ldap
-      - firewalld
-      - sssd
-      - sssd-ldap
-      - oddjob-mkhomedir
-    state: present
+      - python3-cryptography
 
-- name: Ensure firewalld service is running and enabled
+- name: Create the certificate
+  ansible.builtin.import_tasks: tls.yml
+
+- name: Check if the directory has been initialised
+  ansible.builtin.stat:
+    path: "{{ ldap_data_dir }}/data.mdb"
+  register: openldap_db
+
+- name: Initialise the directory
+  ansible.builtin.include_tasks: init.yml
+  when: not openldap_db.stat.exists or ldap_force_reinit | bool
+
+- name: Start slapd
   ansible.builtin.service:
-    name: firewalld
+    name: slapd
     state: started
-    enabled: yes
+    enabled: true
 
-- name: Allow LDAP and LDAPS through firewall
+- name: Open the LDAP services
   ansible.posix.firewalld:
     service: "{{ item }}"
-    permanent: yes
+    permanent: true
+    immediate: true
     state: enabled
-    immediate: yes
   loop:
     - ldap
     - ldaps
 
-# ----------------------------------------------------------------------
-# Phase 2: User, Group, and Directory Setup
-# ----------------------------------------------------------------------
-- name: Create LDAP system group
-  ansible.builtin.group:
-    name: "{{ ldap_group | default('ldap') }}"
-    state: present
-    system: yes
-    gid: "{{ ldap_gid | default(55) }}"
-
-- name: Create LDAP system user
-  ansible.builtin.user:
-    name: "{{ ldap_user | default('ldap') }}"
-    state: present
-    system: yes
-    uid: "{{ ldap_uid | default(55) }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    home: "{{ ldap_home | default('/var/lib/ldap') }}"
-    create_home: no
-    shell: /sbin/nologin
-
-- name: Create OpenLDAP data directory
-  ansible.builtin.file:
-    path: "{{ ldap_data_dir | default('/var/lib/ldap') }}"
-    state: directory
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0750"
-
-- name: Create OpenLDAP dynamic config directory (slapd.d)
-  ansible.builtin.file:
-    path: "{{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-    state: directory
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0750"
-
-- name: Create OpenLDAP runtime directory for PID/Args
-  ansible.builtin.file:
-    path: "{{ (ldap_pid_file | default('/run/openldap/slapd.pid')) | dirname }}"
-    state: directory
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0755"
-
-- name: Ensure slapd environment directory exists
-  ansible.builtin.file:
-    path: "{{ (ldap_sysconfig_path | default('/etc/sysconfig/slapd')) | dirname }}" # e.g., /etc/sysconfig
-    state: directory
-    mode: "0755"
-
-- name: Create slapd environment configuration file
-  ansible.builtin.copy:
-    dest: "{{ ldap_sysconfig_path | default('/etc/sysconfig/slapd') }}"
-    content: |
-      # Ansible Managed
-      SLAPD_OPTIONS="-F {{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-    owner: root
-    group: root
-    mode: "0644"
-  notify: restart slapd service # Refers to a handler defined elsewhere
-
-- name: Set SELinux context for LDAP directories
-  ansible.builtin.sefcontext:
-    target: "{{ item }}(/.*)?"
-    setype: slapd_db_t # Changed from ldap_var_lib_t to correct SELinux type
-    state: present
-  loop:
-    - "{{ ldap_data_dir | default('/var/lib/ldap') }}"
-    - "{{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-  notify: restorecon ldap dirs
-  when: ansible_selinux.status == "enabled"
-
-# Immediately apply SELinux context changes
-- name: Apply SELinux context changes now
-  ansible.builtin.command: "restorecon -R -v {{ ldap_data_dir | default('/var/lib/ldap') }} {{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-  changed_when: true
-  when: ansible_selinux.status == "enabled"
-
-# Run handlers now to apply SELinux context changes before proceeding
-- name: Force handlers to run now (for SELinux context)
-  ansible.builtin.meta: flush_handlers
-  when: ansible_selinux.status == "enabled"
-
-# ----------------------------------------------------------------------
-# Phase 3: Core Configuration (slapd.conf -> slapd.d Method)
-# ----------------------------------------------------------------------
-- name: Generate admin password hash for slapd.conf/initial.ldif
-  ansible.builtin.set_fact:
-    ldap_admin_password: "REMOVED"
-    ldap_admin_password_hash: "REMOVED" # Pre-generated SSHA hash for REMOVED
-  when: ldap_admin_password is not defined
-
-- name: Check if admin password hash was generated
-  ansible.builtin.fail:
-    msg: "ldap_admin_password is not defined. Cannot proceed without it."
-  when: ldap_admin_password_hash is not defined
-
-- name: Copy slapd.conf template
-  ansible.builtin.template:
-    src: slapd.conf.j2 # Expects this in role's templates/ dir
-    dest: "{{ ldap_config_dir | default('/etc/openldap') }}/slapd.conf"
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0640"
-  register: slapd_conf_result
-
-- name: Copy LDIF template for initial database content
-  ansible.builtin.template:
-    src: initial.ldif.j2 # Expects this in role's templates/ dir
-    dest: "{{ ldap_config_dir | default('/etc/openldap') }}/initial.ldif"
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0640"
-  register: initial_ldif_result
-
-- name: Block for forcing re-initialization
-  when: ldap_force_reinit | default(false) | bool or slapd_conf_result.changed or initial_ldif_result.changed
-  block:
-    - name: Ensure slapd is stopped before potential cleanup
-      ansible.builtin.systemd:
-        name: slapd
-        state: stopped
-      register: slapd_stopped_before_reinit
-      failed_when: false
-
-    - name: Force remove slapd config directory (slapd.d)
-      ansible.builtin.file:
-        path: "{{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-        state: absent
-
-    - name: Force remove LDAP database directory contents
-      ansible.builtin.file:
-        path: "{{ ldap_data_dir | default('/var/lib/ldap') }}/" # Trailing slash
-        state: absent
-
-    - name: Recreate slapd config directory (slapd.d)
-      ansible.builtin.file:
-        path: "{{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-        state: directory
-        owner: "{{ ldap_user | default('ldap') }}"
-        group: "{{ ldap_group | default('ldap') }}"
-        mode: "0750"
-
-    - name: Recreate slapd database directory (if removed fully)
-      ansible.builtin.file:
-        path: "{{ ldap_data_dir | default('/var/lib/ldap') }}"
-        state: directory
-        owner: "{{ ldap_user | default('ldap') }}"
-        group: "{{ ldap_group | default('ldap') }}"
-        mode: "0750"
-
-    - name: Generate slapd.d configuration from slapd.conf using slaptest
-      ansible.builtin.command: "slaptest -f {{ ldap_config_dir | default('/etc/openldap') }}/slapd.conf -F {{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-      become_user: "{{ ldap_user | default('ldap') }}"
-      register: slaptest_result
-      changed_when: "'config file testing succeeded' in slaptest_result.stdout"
-      failed_when: slaptest_result.rc != 0
-
-    - name: Initialize database using slapadd
-      ansible.builtin.command: "slapadd -l {{ ldap_config_dir | default('/etc/openldap') }}/initial.ldif -F {{ ldap_slapd_d_dir | default('/etc/openldap/slapd.d') }}"
-      become_user: "{{ ldap_user | default('ldap') }}"
-      register: slapadd_result
-      changed_when: "'<= added' in slapadd_result.stderr"
-      failed_when: slapadd_result.rc != 0
-
-    - name: Notify service restart after re-initialization
-      ansible.builtin.debug:
-        msg: "Notifying slapd restart due to configuration change or forced re-init."
-      changed_when: true
-      notify: restart slapd service # Refers to a handler defined elsewhere
-
-# ----------------------------------------------------------------------
-# Phase 4: TLS/SSL Configuration
-# ----------------------------------------------------------------------
-- name: Create private key directory
-  ansible.builtin.file:
-    path: "{{ (ldap_tls_key_path | default('/etc/pki/tls/private/ldapserver.key')) | dirname }}"
-    state: directory
-    mode: "0755"
-
-- name: Create certificate directory
-  ansible.builtin.file:
-    path: "{{ (ldap_tls_cert_path | default('/etc/pki/tls/certs/ldapserver.crt')) | dirname }}"
-    state: directory
-    mode: "0755"
-
-- name: Generate OpenLDAP private key
-  community.crypto.openssl_privatekey:
-    path: "{{ ldap_tls_key_path | default('/etc/pki/tls/private/ldapserver.key') }}"
-    type: RSA
-    size: 2048
-    owner: "{{ ldap_tls_key_owner | default('ldap') }}"
-    group: "{{ ldap_tls_key_group | default('ldap') }}"
-    mode: "{{ ldap_tls_key_mode | default('0640') }}"
-  notify: restart slapd service # Refers to a handler defined elsewhere
-
-- name: Generate OpenLDAP self-signed certificate
-  community.crypto.x509_certificate:
-    path: "{{ ldap_tls_cert_path | default('/etc/pki/tls/certs/ldapserver.crt') }}"
-    privatekey_path: "{{ ldap_tls_key_path | default('/etc/pki/tls/private/ldapserver.key') }}"
-    provider: selfsigned
-    subject:
-      commonName: "{{ ansible_fqdn }}" # Use FQDN of the target server
-    owner: "{{ ldap_tls_cert_owner | default('root') }}"
-    group: "{{ ldap_tls_cert_group | default('root') }}"
-    mode: "{{ ldap_tls_cert_mode | default('0644') }}"
-  notify: restart slapd service # Refers to a handler defined elsewhere
-
-- name: Configure client tools on server to trust CA
-  ansible.builtin.lineinfile:
-    path: /etc/openldap/ldap.conf
-    regexp: "^{{ item.key }}\\s+"
-    line: "{{ item.key }}    {{ item.value }}"
-    create: yes
-    owner: root
-    group: root
-    mode: "0644"
-  loop:
-    - {
-        key: "TLS_CACERT",
-        value: "{{ ldap_tls_cert_path | default('/etc/pki/tls/certs/ldapserver.crt') }}"
-      }
-    - {
-        key: "TLS_REQCERT",
-        value: "{{ ldap_tls_reqcert | default('never') }}"
-      }
-    - {
-        key: "URI",
-        value: "ldap://{{ ansible_fqdn }} ldaps://{{ ansible_fqdn }}"
-      }
-    - {
-        key: "BASE",
-        value: "{{ ldap_base_dn }}"
-      }
-
-- name: Create TLS LDIF template
-  ansible.builtin.template:
-    src: ldap-tls.ldif.j2
-    dest: "{{ ldap_config_dir | default('/etc/openldap') }}/ldap-tls.ldif"
-    owner: "{{ ldap_user | default('ldap') }}"
-    group: "{{ ldap_group | default('ldap') }}"
-    mode: "0640"
-
-- name: Apply TLS configuration to running LDAP server
-  ansible.builtin.command: "ldapmodify -Y EXTERNAL -H ldapi:/// -f {{ ldap_config_dir | default('/etc/openldap') }}/ldap-tls.ldif"
-  register: ldapmodify_result
-  changed_when: "'modifying entry' in ldapmodify_result.stdout"
-  failed_when: ldapmodify_result.rc != 0 and 'Already exists' not in ldapmodify_result.stderr
-  notify: restart slapd service
-
-- name: Update firewalld for LDAPS
-  ansible.posix.firewalld:
-    port: "636/tcp"
-    permanent: yes
-    state: enabled
-    immediate: yes
-  notify: restart slapd service
-
-- name: Force handlers to run now
-  ansible.builtin.meta: flush_handlers
-
-# ----------------------------------------------------------------------
-# Phase 5: Service Management
-# ----------------------------------------------------------------------
-- name: Ensure slapd service is started and enabled as per vars
-  ansible.builtin.systemd:
-    name: slapd
-    state: "{{ 'started' if (ldap_start_service | default(true) | bool) else 'stopped' }}"
-    enabled: "{{ ldap_enable_service | default(true) | bool }}"
-
-# ----------------------------------------------------------------------
-# Phase 6: Verification and Data Import
-# ----------------------------------------------------------------------
-- name: Wait for slapd to be ready on standard port
-  ansible.builtin.wait_for:
-    host: "127.0.0.1"
-    port: 389
-    timeout: 30
-    state: started
-  when: ldap_start_service | default(true) | bool
-
-- name: Wait for slapd to be ready on LDAPS port
-  ansible.builtin.wait_for:
-    host: "127.0.0.1"
-    port: 636
-    timeout: 30
-    state: started
-  when: ldap_start_service | default(true) | bool
-
-- name: Verify admin credentials via LDAP search (using StartTLS)
-  community.general.ldap_search:
-    server_uri: "ldap://127.0.0.1"
+- name: Create groups
+  community.general.ldap_entry:
+    dn: "cn={{ item.name }},ou=Groups,{{ ldap_base_dn }}"
+    objectClass: posixGroup
+    attributes:
+      cn: "{{ item.name }}"
+      description: "{{ item.description }}"
+      gidNumber: "{{ ldap_first_gid + openldap_group_index }}"
+      memberUid: "{{ item.members }}"
+    server_uri: ldap://127.0.0.1
     bind_dn: "{{ ldap_root_dn }}"
-    bind_pw: "{{ ldap_admin_password }}"
-    dn: "{{ ldap_base_dn }}"
-    scope: "onelevel"
-    filter: "(ou=*)" # Search for OUs
-    validate_certs: no
-    start_tls: yes
-  register: ldap_admin_verify_result
-  until: ldap_admin_verify_result is not failed
-  retries: 3
-  delay: 5
-  changed_when: false
-  no_log: true
-  when: ldap_start_service | default(true) | bool
+    bind_pw: "{{ ldap_root_password }}"
+  loop: "{{ slurm_groups }}"
+  loop_control:
+    index_var: openldap_group_index
+    label: "{{ item.name }}"
 
-- name: Check if Base OUs were found in verification search results
-  ansible.builtin.fail:
-    msg: "Verification failed: Base OUs (People, Groups) not accessible after setup. Check slapd logs on {{ inventory_hostname }}."
-  when: >
-    (ldap_start_service | default(true) | bool) and
-    (ldap_admin_verify_result is failed or
-     ldap_admin_verify_result.results is not defined or
-     ('ou=People,' + ldap_base_dn) not in (ldap_admin_verify_result.results | map(attribute='dn') | list) or
-     ('ou=Groups,' + ldap_base_dn) not in (ldap_admin_verify_result.results | map(attribute='dn') | list))
-
-- name: Template the users and groups LDIF file
-  ansible.builtin.template:
-    src: "{{ ldap_users_groups_ldif_src | default('users.groups.ldif.j2') }}" # Expects this in role's templates/ dir
-    dest: "{{ ldap_users_groups_ldif_dest | default('/tmp/ldap_users_groups.ldif') }}"
-    owner: root
-    group: root
-    mode: "0600"
-  when: ldap_import_users_groups | default(true) | bool and ldap_start_service | default(true) | bool
-
-- name: Import users and groups using ldapadd
-  ansible.builtin.command: >
-    ldapadd -x -D "{{ ldap_root_dn }}" -w "{{ ldap_admin_password }}"
-    -H ldap://127.0.0.1 -f "{{ ldap_users_groups_ldif_dest | default('/tmp/ldap_users_groups.ldif') }}"
-  register: ldapadd_users_groups_result
-  changed_when: "'adding new entry' in ldapadd_users_groups_result.stdout"
-  failed_when: >
-    ldapadd_users_groups_result.rc != 0 and
-    'Already exists' not in ldapadd_users_groups_result.stderr and
-    'entryExit' not in ldapadd_users_groups_result.stderr # Another indicator of existing entry
-  no_log: true
-  when: ldap_import_users_groups | default(true) | bool and ldap_start_service | default(true) | bool
-
-- name: Clean up temporary users/groups LDIF file
-  ansible.builtin.file:
-    path: "{{ ldap_users_groups_ldif_dest | default('/tmp/ldap_users_groups.ldif') }}"
-    state: absent
-  when: ldap_import_users_groups | default(true) | bool and ldap_start_service | default(true) | bool
+# Users have no password until you set one with ldappasswd.
+- name: Create users
+  community.general.ldap_entry:
+    dn: "uid={{ item.1 }},ou=People,{{ ldap_base_dn }}"
+    objectClass:
+      - inetOrgPerson
+      - posixAccount
+    attributes:
+      cn: "{{ item.1 }}"
+      sn: "{{ item.1 }}"
+      uidNumber: "{{ ldap_first_uid + openldap_user_index }}"
+      gidNumber: "{{ ldap_first_gid + (slurm_groups | map(attribute='name') | list).index(item.0.name) }}"
+      homeDirectory: "/home/{{ item.1 }}"
+      loginShell: /bin/bash
+    server_uri: ldap://127.0.0.1
+    bind_dn: "{{ ldap_root_dn }}"
+    bind_pw: "{{ ldap_root_password }}"
+  loop: "{{ slurm_groups | subelements('members') }}"
+  loop_control:
+    index_var: openldap_user_index
+    label: "{{ item.1 }}"

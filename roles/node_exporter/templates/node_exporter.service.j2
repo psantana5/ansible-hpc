@@ -1,12 +1,12 @@
 [Unit]
-Description=Node Exporter
-After=network.target
+Description=Prometheus node exporter
+After=network-online.target
+Wants=network-online.target
 
 [Service]
-User=root
-ExecStart=/usr/local/bin/node_exporter --collector.textfile.directory=/var/lib/node_exporter/textfile_collector
+DynamicUser=yes
+ExecStart=/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter --collector.textfile.directory={{ node_exporter_textfile_dir }}
 Restart=always
-RestartSec=10
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+---
+- name: Install Spack on the NFS server
+  hosts: nfs_servers
+  become: true
+  roles:
+    - role: spack
+      vars:
+        spack_install_dir: /apps/spack
+
+- name: Mount Spack on compute and login nodes
+  hosts: compute:login
+  become: true
+  roles:
+    - nfs_client

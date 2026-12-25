@@ -1,27 +1,13 @@
 $TTL 86400
-@ IN SOA {{ ansible_hostname }}.{{ base_domain }}. root.{{ base_domain }}. (
-    {{ ansible_date_time.epoch }} ; Serial
-    3600        ; Refresh
-    1800        ; Retry
-    604800      ; Expire
-    86400 )     ; Minimum TTL
+@ IN SOA {{ inventory_hostname }}.{{ base_domain }}. root.{{ base_domain }}. (
+    {{ dns_zone_serial }} ; serial
+    3600   ; refresh
+    1800   ; retry
+    604800 ; expire
+    86400 ) ; minimum TTL
 
-@ IN NS {{ ansible_hostname }}.{{ base_domain }}.
+@ IN NS {{ inventory_hostname }}.{{ base_domain }}.
 
-; A records for cluster nodes
-{{ ansible_hostname }} IN A {{ ansible_default_ipv4.address }}
-
-; SLURM Controller
-{% for host in groups['slurmctld'] %}
-{{ host }} IN A {{ hostvars[host]['ansible_default_ipv4']['address'] }}
-{% endfor %}
-
-; SLURM Database
-{% for host in groups['slurmdbd'] %}
-{{ host }} IN A {{ hostvars[host]['ansible_default_ipv4']['address'] }}
-{% endfor %}
-
-; Compute Nodes
-{% for host in groups['compute'] %}
-{{ host }} IN A {{ hostvars[host]['ansible_default_ipv4']['address'] }}
+{% for host in groups['all'] | sort %}
+{{ host }} IN A {{ hostvars[host]['ansible_host'] }}
 {% endfor %}

@@ -1,113 +1,97 @@
-[![CI Status](https://img.shields.io/github/actions/workflow/status/psantana5/ansible-hpc/ci-status.yml?label=CI&style=flat-square)](https://github.com/psantana5/ansible-hpc/actions/workflows/ci-status.yml)
+# ansible-hpc
 
-# HPC Cluster Automation with Ansible
+Ansible roles that set up a small Slurm cluster on Rocky Linux: controller, accounting database, compute and login nodes, shared storage, LDAP users and monitoring. I built it to learn how the parts of an HPC cluster fit together, on virtual machines in Proxmox.
 
-This repository provides a comprehensive, modular Ansible-based automation suite for deploying, configuring, and managing a High-Performance Computing (HPC) cluster. It orchestrates all core services required for a modern HPC environment, including compute, storage, authentication, monitoring, reporting, and scientific software management.
+It is a lab project. See [what has been tested](#what-has-been-tested) before you rely on any of it.
 
-## Features
+## What it sets up
 
-- **Modular Roles:** Each service (SLURM, NFS, LDAP, Monitoring, Reporting, Spack, Containers, etc.) is encapsulated in its own Ansible role for clarity and reusability.
-- **Flexible Inventory:** Hosts are grouped by function (compute, login, controller, database, storage, monitoring, etc.) in a central inventory, with group and host variables for fine-grained configuration.
-- **Cluster-wide Configuration:** Global variables are managed centrally, ensuring consistency across all nodes.
-- **Security Best Practices:** Sensitive data is managed with Ansible Vault; security policies and compliance are considered throughout.
-- **Automated Testing:** Includes playbooks for component and integration testing to validate deployments.
-- **Extensible Software Management:** Supports both traditional package management and modern scientific software deployment via Spack and containers.
-- **Monitoring and Reporting:** Integrates Prometheus, Grafana, and custom reporting scripts for operational visibility.
+`site.yml` runs these in order:
 
-## Directory Structure
+| Playbook | Result |
+| --- | --- |
+| `dns.yml` | BIND with forward and reverse zones made from the inventory |
+| `nfs-server.yml` | `/home`, `/apps` and `/scratch` over NFSv4 |
+| `openldap.yml`, `ldap-client.yml` | OpenLDAP with TLS, logins through SSSD |
+| `autofs-client.yml` | Mounts `/home`, `/apps` and `/scratch` on compute and login nodes |
+| `slurmdbd.yml` | MariaDB and slurmdbd |
+| `slurmctld.yml` | Slurm controller, accounts and users |
+| `compute.yml`, `login.yml` | slurmd on the compute nodes, client tools and compilers on the login node |
+| `monitoring.yml` | node_exporter, a Slurm exporter, Prometheus and Grafana with dashboards |
+| `reporting.yml` | Daily, weekly and monthly usage reports by email |
+
+The rest of `playbooks/` is optional and you run it separately:
+
+| Playbook | Result |
+| --- | --- |
+| `spack.yml` | Spack on the NFS server, mounted on the nodes |
+| `backups.yml` | Nightly copies of `/home`, configuration, the Slurm database and LDAP |
+| `hpl.yml` | Builds HPL and runs it on each compute node |
+| `slurm-power-monitoring.yml` | Power per node and per job, measured with RAPL where the CPU has it |
+| `proxmox-monitoring.yml` | Estimated power per virtual machine |
+| `ear.yml` | Energy Aware Runtime |
+| `slurm-web.yml` | The Slurm-web interface, needs a newer Slurm than EPEL has |
+| `hardware-drivers.yml` | NVIDIA and InfiniBand drivers |
+| `foreman.yml` | Foreman, with Puppet agents on the other hosts |
+
+## Usage
+
+You need ansible-core 2.19 or later and root access over SSH on your hosts. Rocky Linux 9 only: `site.yml` was tried once on Rocky Linux 8 with ansible-core 2.16 and failed.
+
+```bash
+git clone https://github.com/psantana5/ansible-hpc.git
+cd ansible-hpc
+ansible-galaxy collection install -r requirements.yml
+
+cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
+# set your own passwords in vault.yml, then:
+ansible-vault encrypt inventory/group_vars/all/vault.yml
 ```
-ansible-hpc/
-├── ansible.cfg
-├── docs/
-├── examples/
-├── inventory/
-│   ├── hosts
-│   └── group_vars/
-│       └── ...
-├── playbooks/
-│   ├── core/
-│   └── monitoring/
-├── roles/
-│   ├── compute/
-│   ├── monitoring/
-│   └── ...
-├── scripts/
-├── templates/
-├── tests/
-│   ├── component_tests/
-│   └── integration_tests/
-├── site.yml
-├── spack.yml
-└── ... (other files)
+
+Put your hosts in `inventory/hosts` and go through `inventory/group_vars/all/main.yml`. Then:
+
+```bash
+ansible-playbook site.yml --ask-vault-pass
+ansible-playbook playbooks/verify.yml --ask-vault-pass
 ```
-## Major Components
 
-### SLURM
-- Job scheduling, resource management, and accounting for the cluster.
-- Power monitoring integration, prolog/epilog scripts, and SLURM group management.
+`verify.yml` runs a job on every compute node, looks up an LDAP user and asks Prometheus if anything is down.
 
-### NFS
-- Shared storage for home directories, applications, and scratch space.
-- Secure exports, performance tuning, and automated fstab management.
+To run one part again, use its playbook or a tag: `ansible-playbook site.yml --tags compute`.
 
-### LDAP
-- Centralized authentication and user/group management.
-- TLS support, replication, and integration with SSSD.
+`examples/` has job scripts to try, and `scripts/simulate-users.sh` submits random jobs so that the reports and dashboards have data. If something breaks, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
-### Monitoring
-- Cluster health and performance monitoring using Prometheus and Grafana.
-- Node exporter, SLURM exporter, Proxmox power monitoring, and custom dashboards.
+## What has been tested
 
-### Reporting
-- Automated generation and collection of usage and efficiency reports.
+CI checks syntax, lint and the Python scripts. It does not install anything.
 
-### Spack
-- Scientific software management and environment setup.
-- Automated installation, environment sourcing, and customizable install location/version.
+In December 2026 these were run on five Rocky Linux 9 virtual machines:
 
-### Container Apps
-- Deployment of scientific applications in containers (Singularity/Apptainer).
-- Pulls common scientific images, creates SLURM submission scripts.
+- `site.yml` and `verify.yml`. A second run of `site.yml` changed nothing. LDAP users could log in with a password and run jobs on two nodes, with the real cgroup plugins and their home directory on NFS. SELinux was enforcing.
+- `backups.yml`, including the rotation of `/home`. Restoring was not tried.
+- `hpl.yml` on one node, with a small problem size.
+- `spack.yml`, without building any packages.
+- `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
+- `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
 
-### Proxmox Monitoring
-- Collects and visualizes power metrics from Proxmox nodes.
-- Custom scripts, systemd services, and Grafana dashboard deployment.
+Not tested:
 
-## Inventory & Variable Management
+- `foreman.yml`, `hardware-drivers.yml` and `proxmox-monitoring.yml`
+- `slurm-web.yml`, which stops with a message on this cluster. Slurm-web 8 needs Slurm 24.05 and EPEL 9 has 22.05.
+- `ear.yml` and `slurm-power-monitoring.yml` on real hardware
 
-- Hosts are grouped by function (e.g., `[compute]`, `[login]`, `[slurmctld]`, `[nfs_servers]`, `[monitoring_servers]`, etc.).
-- Centralized group and host variables for easy customization.
-- Global variables for cluster-wide settings (timezone, domain, firewall, LDAP, SLURM, monitoring, backup, security, etc.).
+## Good to know
 
-## Security
+- The names in the inventory become the hostnames of the Slurm nodes.
+- `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
+- The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
+- Slurm comes from EPEL, so the version depends on the Rocky release.
+- `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
+- LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
+- LDAP users are created without a password. Set one with `ldappasswd`.
+- `/scratch` and `/apps/spack` are exported with `no_root_squash`, so root on any node is root there.
+- Prometheus and slurm-exporter have no login. Keep the cluster network closed to others.
 
-- Sensitive variables managed with Ansible Vault.
-- Security policy and compliance options (SELinux, firewalld, fail2ban, password policies, audit logging).
+## License
 
-## Testing
-
-- Component and integration tests to validate deployments and workflows.
-- Playbooks for setting up and tearing down test environments.
-
-## Usage Workflow
-
-1. **Configure Inventory:** Define all hosts and groups in `inventory/hosts` and set group/host variables as needed.
-2. **Customize Variables:** Adjust global and role-specific variables in `group_vars` and `defaults/main.yml` files.
-3. **Run Playbooks:** Use playbooks (e.g., `site.yml`, `spack.yml`, `proxmox-monitoring.yml`) to deploy or update services across the cluster.
-4. **Test and Validate:** Use the `tests/` playbooks to verify correct deployment and operation.
-5. **Monitor and Report:** Access Grafana dashboards and reporting outputs for cluster health and usage insights.
-
-## Maintenance & Best Practices
-
-- Regular updates and security patches.
-- Automated backup strategies for SLURM DB, LDAP, and configuration files.
-- Continuous monitoring and alerting for system health and performance.
-- Up-to-date documentation for onboarding and troubleshooting.
-
-## Contribution & Collaboration
-
-- Contribution guidelines and code of conduct are included in the repository.
-- Use issues and pull requests for collaboration and improvements.
-
----
-
+MIT

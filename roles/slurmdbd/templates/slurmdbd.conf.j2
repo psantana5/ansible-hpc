@@ -1,20 +1,18 @@
-#
-# Sample /etc/slurmdbd.conf
-#
-ArchiveEvents=yes
-ArchiveJobs=yes
-ArchiveResvs=yes
-ArchiveSteps=no
-ArchiveSuspend=no
-ArchiveTXN=no
-ArchiveUsage=no
-#ArchiveScript=/usr/sbin/slurm.dbd.archive
-AuthInfo=/var/run/munge/munge.socket.2
+# {{ ansible_managed }}
 AuthType=auth/munge
-DbdHost={{ ansible_hostname }}
-DbdAddr={{ ansible_hostname }}
-DbdPort={{ slurmdbd_port | default(6819) }}
-DebugLevel=debug3
+DbdHost={{ inventory_hostname }}
+DbdPort={{ slurmdbd_port }}
+SlurmUser=slurm
+DebugLevel=info
+LogFile=/var/log/slurm/slurmdbd.log
+PidFile=/var/run/slurmdbd.pid
+
+StorageType=accounting_storage/mysql
+StorageHost=localhost
+StorageLoc={{ slurm_db_name }}
+StorageUser={{ slurm_db_user }}
+StoragePass={{ slurm_db_password }}
+
 PurgeEventAfter=1month
 PurgeJobAfter=12month
 PurgeResvAfter=1month
@@ -22,11 +20,3 @@ PurgeStepAfter=1month
 PurgeSuspendAfter=1month
 PurgeTXNAfter=12month
 PurgeUsageAfter=24month
-LogFile=/var/log/slurm/slurmdbd.log
-PidFile=/var/run/slurmdbd.pid
-SlurmUser=slurm
-StoragePass={{ slurm_db_password | default('slurm_password') }}
-StorageType=accounting_storage/mysql
-StorageUser={{ slurm_db_user | default('slurm') }}
-StorageHost=localhost
-StorageLoc={{ slurm_db_name | default('slurm_acct_db') }}

@@ -1,0 +1,6 @@
+---
+- name: Energy Aware Runtime
+  hosts: ear_manager:ear_nodes
+  become: true
+  roles:
+    - ear

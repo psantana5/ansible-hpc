@@ -1,0 +1,11 @@
+---
+# Missing in the Rocky cloud images. SSH stays open in the default zone.
+- name: Install firewalld
+  ansible.builtin.dnf:
+    name: firewalld
+
+- name: Start firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: started
+    enabled: true

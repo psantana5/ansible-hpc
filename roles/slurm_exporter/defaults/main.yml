@@ -1,0 +1,4 @@
+---
+slurm_exporter_go_version: "1.24.1"
+slurm_exporter_version: "v1.8.0"
+slurm_exporter_port: 9092

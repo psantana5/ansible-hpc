@@ -1,0 +1,11 @@
+---
+foreman_repo_url: "https://yum.theforeman.org/releases/{{ foreman_version }}/el{{ ansible_distribution_major_version }}/x86_64/foreman-release.rpm"
+foreman_puppet_certname: "{{ inventory_hostname }}.{{ base_domain }}"
+foreman_ports:
+  - 80/tcp
+  - 443/tcp
+  - 5647/tcp
+  - 8000/tcp
+  - 8140/tcp
+  - 8443/tcp
+  - 9090/tcp

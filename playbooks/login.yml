@@ -1,0 +1,6 @@
+---
+- name: Login nodes
+  hosts: login
+  become: true
+  roles:
+    - login_node

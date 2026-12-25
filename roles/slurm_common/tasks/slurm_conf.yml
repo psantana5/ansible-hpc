@@ -1,0 +1,23 @@
+---
+- name: Read slurm.conf from the controller
+  ansible.builtin.slurp:
+    src: /etc/slurm/slurm.conf
+  delegate_to: "{{ groups['slurmctld'][0] }}"
+  register: slurm_common_conf
+
+- name: Install slurm.conf
+  ansible.builtin.copy:
+    content: "{{ slurm_common_conf.content | b64decode }}"
+    dest: /etc/slurm/slurm.conf
+    owner: slurm
+    group: slurm
+    mode: "0644"
+  register: slurm_common_conf_copy
+
+- name: Restart slurmd when slurm.conf changed
+  ansible.builtin.service:
+    name: slurmd
+    state: restarted
+  when:
+    - slurm_common_conf_copy is changed
+    - "'compute' in group_names"

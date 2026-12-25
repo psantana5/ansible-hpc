@@ -1,0 +1,26 @@
+---
+- name: Create the private key
+  community.crypto.openssl_privatekey:
+    path: "{{ ldap_tls_key_path }}"
+    size: 2048
+    owner: ldap
+    group: ldap
+    mode: "0400"
+  notify: Restart slapd
+
+- name: Create the signing request
+  community.crypto.openssl_csr:
+    path: "{{ ldap_tls_cert_path }}.csr"
+    privatekey_path: "{{ ldap_tls_key_path }}"
+    common_name: "{{ ldap_server }}"
+    subject_alt_name: "DNS:{{ ldap_server }}"
+    mode: "0644"
+
+- name: Create the self-signed certificate
+  community.crypto.x509_certificate:
+    path: "{{ ldap_tls_cert_path }}"
+    csr_path: "{{ ldap_tls_cert_path }}.csr"
+    privatekey_path: "{{ ldap_tls_key_path }}"
+    provider: selfsigned
+    mode: "0644"
+  notify: Restart slapd

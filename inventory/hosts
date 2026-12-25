@@ -1,8 +1,5 @@
-# inventory/hosts
-[foreman_server]
-foreman01 ansible_host=192.168.1.144
+# Example inventory. Replace the addresses with your own.
 
-# Slurm Cluster Nodes
 [slurmdbd]
 slurmdb01 ansible_host=192.168.1.139
 
@@ -17,53 +14,33 @@ nodo03 ansible_host=192.168.1.148
 [login]
 login01 ansible_host=192.168.1.132
 
-[proxmox]
-proxmox ansible_host=192.168.1.155
-
-# Group for common Slurm variables (optional, if you use group_vars/slurm.yml)
-# Note: The site.yml targets specific roles to specific groups above.
 [slurm:children]
 slurmdbd
 slurmctld
 compute
 login
 
-# Power monitoring targets
-[power_monitoring:children]
-compute
-slurmctld
-
-# EAR deployment targets
-[ear_manager]
-slurm01 ansible_host=192.168.1.137
-
-[ear_nodes:children]
-compute
-slurmctld
-
-# Specific Service Hosts (Aligned with site.yml role targeting)
-[ldap_servers]
-ldap01 ansible_host=192.168.1.141
-
-# Add this to your existing inventory
-[monitoring_servers]
-services01 ansible_host=192.168.1.152 ansible_python_interpreter=/usr/bin/python3 grafana_host=192.168.1.152
-
-[dns_servers]
-services01 ansible_host=192.168.1.152 ansible_python_interpreter=/usr/bin/python3
-
 [nfs_servers]
 filer01 ansible_host=192.168.1.142
 
+[ldap_servers]
+ldap01 ansible_host=192.168.1.141
 
-# --- Foreman Notes ---
-# Hosts configured as Foreman Servers (implicitly via 'foreman_server' group):
-# - foreman01
-# --- Puppet Agent Notes ---
-# Hosts configured as Puppet Agents (implicitly via 'all:!foreman_server' in foreman role):
-# - slurmdb01
-# - slurm01
-# - nodo01
-# - ldap01
-# - services01 (if it's in monitoring_servers or dns_servers)
-# - any host added to dns_servers
+[dns_servers]
+services01 ansible_host=192.168.1.152
+
+[monitoring_servers]
+services01
+
+[foreman_server]
+foreman01 ansible_host=192.168.1.144
+
+[proxmox]
+pve01 ansible_host=192.168.1.155
+
+# EAR stores its data in the same MariaDB as Slurm.
+[ear_manager]
+slurmdb01
+
+[ear_nodes:children]
+compute

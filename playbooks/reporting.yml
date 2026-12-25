@@ -1,0 +1,6 @@
+---
+- name: Usage reports
+  hosts: slurmctld
+  become: true
+  roles:
+    - reporting

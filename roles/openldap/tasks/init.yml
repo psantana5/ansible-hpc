@@ -1,0 +1,68 @@
+---
+- name: Stop slapd
+  ansible.builtin.service:
+    name: slapd
+    state: stopped
+
+- name: Remove the old configuration and data
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ ldap_config_dir }}/slapd.d"
+    - "{{ ldap_data_dir }}"
+
+- name: Create the configuration and data directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: ldap
+    group: ldap
+    mode: "0750"
+  loop:
+    - "{{ ldap_config_dir }}/slapd.d"
+    - "{{ ldap_data_dir }}"
+
+- name: Hash the admin password
+  ansible.builtin.command:
+    cmd: slappasswd -n -T /dev/stdin
+    stdin: "{{ ldap_root_password }}"
+    stdin_add_newline: false
+  register: openldap_hash
+  changed_when: false
+  no_log: true
+
+- name: Write slapd.conf and the base entries
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "{{ ldap_config_dir }}/{{ item }}"
+    owner: root
+    group: ldap
+    mode: "0640"
+  loop:
+    - slapd.conf
+    - initial.ldif
+
+- name: Load the base entries
+  ansible.builtin.command: slapadd -f {{ ldap_config_dir }}/slapd.conf -l {{ ldap_config_dir }}/initial.ldif
+  changed_when: true
+
+- name: Convert slapd.conf to slapd.d
+  ansible.builtin.command: slaptest -f {{ ldap_config_dir }}/slapd.conf -F {{ ldap_config_dir }}/slapd.d
+  changed_when: true
+
+- name: Give the ldap user its files
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: ldap
+    group: ldap
+    recurse: true
+  loop:
+    - "{{ ldap_config_dir }}/slapd.d"
+    - "{{ ldap_data_dir }}"
+
+- name: Restore SELinux contexts
+  ansible.builtin.command: restorecon -R {{ ldap_config_dir }}/slapd.d {{ ldap_data_dir }}
+  changed_when: true
+  when: ansible_selinux.status | default('disabled') == 'enabled'

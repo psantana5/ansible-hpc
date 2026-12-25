@@ -1,0 +1,7 @@
+---
+dependencies:
+  - role: epel
+  - role: slurm_common
+    vars:
+      slurm_common_packages:
+        - slurm-slurmctld

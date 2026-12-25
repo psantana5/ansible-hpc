@@ -1,0 +1,36 @@
+---
+- name: Set the hostname
+  ansible.builtin.hostname:
+    name: "{{ foreman_hostname }}"
+
+- name: Add the server to /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ ansible_host }} {{ foreman_hostname }} {{ foreman_hostname.split('.')[0] }}"
+    regexp: "\\s{{ foreman_hostname | regex_escape }}(\\s|$)"
+
+- name: Add the Puppet and Foreman repositories
+  ansible.builtin.dnf:
+    name:
+      - "{{ puppet_repo_url }}"
+      - "{{ foreman_repo_url }}"
+    disable_gpg_check: true
+
+- name: Install the Foreman installer
+  ansible.builtin.dnf:
+    name: foreman-installer
+
+- name: Run the Foreman installer
+  ansible.builtin.command:
+    cmd: foreman-installer
+    creates: /etc/foreman-installer/scenarios.d/foreman-answers.yaml
+  async: 3600
+  poll: 15
+
+- name: Open the Foreman ports
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ foreman_ports }}"

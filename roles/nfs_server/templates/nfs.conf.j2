@@ -1,4 +1,5 @@
+# {{ ansible_managed }}
 [nfsd]
-threads=128
-vers4=yes
+threads={{ nfs_threads }}
 vers3=no
+vers4=yes

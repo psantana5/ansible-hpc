@@ -1,5 +1,5 @@
 ---
-- name: restart autofs
-  systemd:
+- name: Restart autofs
+  ansible.builtin.service:
     name: autofs
     state: restarted

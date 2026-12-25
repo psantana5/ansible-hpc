@@ -1,10 +1,6 @@
 ---
-- name: restart power metrics
-  systemd:
+- name: Restart power-metrics
+  ansible.builtin.systemd:
     name: power-metrics
     state: restarted
-
-- name: restart power metrics collector
-  systemd:
-    name: power-metrics-collector
-    state: restarted
+    daemon_reload: true

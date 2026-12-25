@@ -1,0 +1,5 @@
+# {{ ansible_managed }}
+[mysqld]
+bind-address = 127.0.0.1
+innodb_buffer_pool_size = {{ mariadb_buffer_pool_size }}
+innodb_lock_wait_timeout = 900

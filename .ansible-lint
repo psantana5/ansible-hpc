@@ -1,0 +1,8 @@
+---
+profile: production
+exclude_paths:
+  - .github/
+  - .ansible/
+skip_list:
+  # Shared settings live in group_vars and are used by several roles.
+  - var-naming[no-role-prefix]

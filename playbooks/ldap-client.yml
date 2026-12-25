@@ -1,0 +1,65 @@
+---
+- name: LDAP logins through SSSD
+  hosts: slurm:nfs_servers
+  become: true
+  tasks:
+    - name: Add the LDAP server to /etc/hosts
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: "{{ ldap_server_ip }} {{ ldap_server }}"
+        regexp: "\\s{{ ldap_server | regex_escape }}$"
+
+    - name: Install SSSD
+      ansible.builtin.dnf:
+        name:
+          - authselect
+          - openldap-clients
+          - sssd
+          - sssd-ldap
+
+    - name: Configure the LDAP client
+      ansible.builtin.template:
+        src: ldap.conf.j2
+        dest: /etc/openldap/ldap.conf
+        mode: "0644"
+
+    - name: Configure SSSD
+      ansible.builtin.template:
+        src: sssd.conf.j2
+        dest: /etc/sssd/sssd.conf
+        mode: "0600"
+      notify: Restart sssd
+
+    - name: Read the current authselect profile
+      ansible.builtin.command: authselect current --raw
+      register: authselect_current
+      changed_when: false
+      failed_when: false
+
+    - name: Use SSSD for logins
+      ansible.builtin.command: authselect select sssd --force
+      when: authselect_current.stdout != 'sssd'
+      changed_when: true
+
+    - name: Start SSSD
+      ansible.builtin.service:
+        name: sssd
+        state: started
+        enabled: true
+
+    - name: Apply configuration changes now
+      ansible.builtin.meta: flush_handlers
+
+    # The nodes mount /home from here and cannot create directories in it.
+    - name: Create home directories on the NFS server
+      ansible.builtin.command:
+        cmd: mkhomedir_helper {{ item }}
+        creates: "/home/{{ item }}"
+      loop: "{{ slurm_groups | map(attribute='members') | flatten }}"
+      when: inventory_hostname in groups['nfs_servers']
+
+  handlers:
+    - name: Restart sssd
+      ansible.builtin.service:
+        name: sssd
+        state: restarted

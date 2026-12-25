@@ -1,7 +1,8 @@
 ---
 dependencies:
   - role: epel
-  - role: foreman
+  - role: slurm_common
     vars:
-      foreman_client_only: true
-  - role: node_exporter
+      slurm_common_packages:
+        - slurm
+        - slurm-contribs

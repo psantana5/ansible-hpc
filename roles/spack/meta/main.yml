@@ -1,16 +1,10 @@
 ---
 galaxy_info:
-  role_name: spack
-  description: Install and configure Spack package manager
   author: Pau Santana
+  description: Installs Spack from git
   license: MIT
-  min_ansible_version: 2.9
+  min_ansible_version: "2.15"
   platforms:
     - name: EL
-      versions: [8, 9]
-  galaxy_tags:
-    - spack
-    - hpc
-    - package_manager
-    - scientific
+      versions: ["8", "9"]
 dependencies: []

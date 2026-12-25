@@ -1,0 +1,40 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Writes one directory per day to {{ backup_dir }}/<host>.
+set -euo pipefail
+umask 077
+
+base="{{ backup_dir }}/{{ inventory_hostname }}"
+today="$base/$(date +%F)"
+new="$today.partial"
+
+rm -rf "$new"
+mkdir -p "$new"
+
+for dir in {{ backup_config_dirs | map('quote') | join(' ') }}; do
+    if [ -d "$dir" ]; then
+        rsync -a --relative "$dir" "$new/"
+    fi
+done
+{% if inventory_hostname in groups['slurmdbd'] %}
+
+# The password is in /root/.my.cnf.
+mysqldump --single-transaction {{ slurm_db_name }} | gzip > "$new/{{ slurm_db_name }}.sql.gz"
+{% endif %}
+{% if inventory_hostname in groups['ldap_servers'] %}
+
+slapcat -n 0 | gzip > "$new/ldap-config.ldif.gz"
+slapcat -n {{ backup_ldap_db_number | default(1) }} | gzip > "$new/ldap-data.ldif.gz"
+{% endif %}
+{% if inventory_hostname == groups['nfs_servers'][0] %}
+
+# Unchanged files become hard links to yesterday's copy.
+previous=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' ! -path "$today" | sort | tail -n 1)
+rsync -aHAX ${previous:+--link-dest="$previous/home"} /home/ "$new/home/"
+{% endif %}
+
+rm -rf "$today"
+mv "$new" "$today"
+
+find "$base" -mindepth 1 -maxdepth 1 -type d -name '????-??-??' \
+    ! -newermt "{{ backup_retention_days }} days ago" -exec rm -rf {} +

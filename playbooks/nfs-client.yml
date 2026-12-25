@@ -1,9 +1,0 @@
----
-- name: Configure NFS Client
-  hosts: compute
-  become: true
-  
-  tasks:
-    - name: Include NFS client role
-      include_role:
-        name: nfs_client

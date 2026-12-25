@@ -1,0 +1,11 @@
+[Unit]
+Description=Proxmox power exporter
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/proxmox_power_exporter.py --port {{ proxmox_exporter_port }} --idle {{ proxmox_power_idle }} --vm-base {{ proxmox_power_vm_base }}
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
