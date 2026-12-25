@@ -71,9 +71,9 @@ CI checks syntax, lint and the Python scripts. It does not install anything.
 In December 2026 these were run on five Rocky Linux 9 virtual machines:
 
 - `site.yml` and `verify.yml`. A second run of `site.yml` changed nothing. LDAP users could log in with a password and run jobs on two nodes, with the real cgroup plugins and their home directory on NFS. SELinux was enforcing.
-- `backups.yml`, including the rotation of `/home`. Restoring was not tried.
+- `backups.yml`, including the rotation of `/home`. On three machines, `/home`, the configuration, LDAP and the Slurm database were deleted and [restored](docs/restore.md). Restoring to a new server was not tried.
 - `hpl.yml` on one node, with a small problem size.
-- `spack.yml`, without building any packages.
+- `spack.yml`. One small package, `pigz`, was built on the NFS server and used in a Slurm job.
 - `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
 - `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
 - `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot, and `dnf update` rebuilds them for a new kernel.
@@ -91,6 +91,7 @@ Not tested:
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
 - Slurm comes from EPEL, which has 22.05 for Rocky Linux 9.
 - DOCA-OFED replaces the kernel's RDMA core. Rocky's own RDMA modules for ConnectX-3 (`mlx4_ib`) and Broadcom (`bnxt_re`) do not load after that, so only set `enable_infiniband` on nodes with ConnectX-4 or newer.
+- The first `spack load` of each user reads every package file over NFS. It took two minutes and about 1 GB of memory in the test, and later loads took four seconds. Programs also run by their full path, without `spack load`.
 - `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
 - LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
 - LDAP users are created without a password. Set one with `ldappasswd`.
