@@ -1,5 +1,5 @@
 ---
 enable_infiniband: false
 enable_nvidia: false
-# MLNX_OFED is built for one exact OS release. This one is for EL 8.9.
-ofed_download_url: "https://content.mellanox.com/ofed/MLNX_OFED-23.07-0.5.1.2/MLNX_OFED_LINUX-23.07-0.5.1.2-rhel8.9-x86_64.tgz"
+# DOCA-OFED replaces MLNX_OFED, which has no packages for Rocky Linux after 9.6.
+doca_repo_url: https://linux.mellanox.com/public/repo/doca/latest-3.6-LTS/rhel9/x86_64
