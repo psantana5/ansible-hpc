@@ -16,7 +16,7 @@
     gpgcheck: true
     gpgkey: "{{ doca_repo_url }}/RPM-GPG-KEY-doca"
 
-- name: Install DOCA-OFED
+- name: Install DOCA-OFED (compiles kernel modules, this might take a while)
   ansible.builtin.dnf:
     name: doca-ofed
 
