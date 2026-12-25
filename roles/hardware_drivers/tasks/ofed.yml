@@ -1,32 +1,23 @@
 ---
-- name: Install OFED dependencies
-  ansible.builtin.package:
-    name:
-      - perl
-      - pciutils
-      - python3
-      - gcc-c++
-      - make
-      - rpm-build
-      - redhat-rpm-config
-      - tar
+# The modules are built with DKMS, so the headers must match the running kernel.
+- name: Install the kernel headers
+  ansible.builtin.dnf:
+    name: "kernel-devel-{{ ansible_kernel }}"
 
-- name: Create the download directory
-  ansible.builtin.file:
-    path: /opt/mlnx_ofed
-    state: directory
-    mode: "0755"
+- name: Add the DOCA repository
+  ansible.builtin.yum_repository:
+    name: doca
+    description: NVIDIA DOCA
+    baseurl: "{{ doca_repo_url }}/"
+    gpgcheck: true
+    gpgkey: "{{ doca_repo_url }}/RPM-GPG-KEY-doca"
 
-- name: Download and unpack OFED
-  ansible.builtin.unarchive:
-    src: "{{ ofed_download_url }}"
-    dest: /opt/mlnx_ofed
-    remote_src: true
-    extra_opts: [--strip-components=1]
-    creates: /opt/mlnx_ofed/mlnxofedinstall
+- name: Install DOCA-OFED
+  ansible.builtin.dnf:
+    name: doca-ofed
 
-- name: Install OFED
-  ansible.builtin.command:
-    cmd: ./mlnxofedinstall --hpc --force --without-fw-update
-    chdir: /opt/mlnx_ofed
-    creates: /etc/infiniband/openib.conf
+# Restarting it now would cut the network on hosts that use these cards.
+- name: Load the new drivers at the next boot
+  ansible.builtin.service:
+    name: openibd
+    enabled: true
