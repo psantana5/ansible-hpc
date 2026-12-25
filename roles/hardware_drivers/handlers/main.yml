@@ -1,0 +1,7 @@
+---
+- name: Explain what to do next
+  ansible.builtin.debug:
+    msg:
+      - Reboot this host to load the DOCA drivers. Then check them with "systemctl status openibd".
+      - A kernel update with "dnf update" rebuilds the modules, so it takes a few minutes longer.
+      - Rocky's own RDMA modules for ConnectX-3 (mlx4_ib) and Broadcom (bnxt_re) no longer load on this host.

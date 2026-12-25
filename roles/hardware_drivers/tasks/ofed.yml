@@ -19,6 +19,7 @@
 - name: Install DOCA-OFED (compiles kernel modules, this might take a while)
   ansible.builtin.dnf:
     name: doca-ofed
+  notify: Explain what to do next
 
 # Restarting it now would cut the network on hosts that use these cards.
 - name: Load the new drivers at the next boot
