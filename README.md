@@ -1,8 +1,12 @@
 # ansible-hpc
 
-Ansible roles that set up a small Slurm cluster on Rocky Linux: controller, accounting database, compute and login nodes, shared storage, LDAP users and monitoring. I built it to learn how the parts of an HPC cluster fit together, on virtual machines in Proxmox.
+Ansible roles that set up a small Slurm cluster on Rocky Linux 9: controller, accounting database, compute and login nodes, shared storage, LDAP users and monitoring. I built it to learn how the parts of an HPC cluster fit together, on virtual machines in Proxmox.
 
 It is a lab project. See [what has been tested](#what-has-been-tested) before you rely on any of it.
+
+## Supported systems
+
+**Rocky Linux 9 only.** Rocky Linux 8 is not supported: `site.yml` was tried there once, with ansible-core 2.16, and failed while creating the `slurm` group.
 
 ## What it sets up
 
@@ -36,7 +40,7 @@ The rest of `playbooks/` is optional and you run it separately:
 
 ## Usage
 
-You need ansible-core 2.19 or later and root access over SSH on your hosts. Rocky Linux 9 only: `site.yml` was tried once on Rocky Linux 8 with ansible-core 2.16 and failed.
+You need ansible-core 2.19 or later and root access over SSH on your hosts, which must run Rocky Linux 9.
 
 ```bash
 git clone https://github.com/psantana5/ansible-hpc.git
@@ -85,7 +89,7 @@ Not tested:
 - The names in the inventory become the hostnames of the Slurm nodes.
 - `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
-- Slurm comes from EPEL, so the version depends on the Rocky release.
+- Slurm comes from EPEL, which has 22.05 for Rocky Linux 9.
 - `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
 - LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
 - LDAP users are created without a password. Set one with `ldappasswd`.
