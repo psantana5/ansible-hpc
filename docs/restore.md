@@ -2,10 +2,10 @@
 
 `playbooks/backups.yml` writes one directory per host and day to `/export/backup`. These steps put the data back on servers that are still installed. On a new server, run `site.yml` and `backups.yml` first.
 
-Set the day you want, on the host you restore:
+On the host you restore, set its name in the inventory and the day you want. The name can differ from the hostname.
 
 ```bash
-B=/export/backup/$(hostname -s)/2026-12-25
+B=/export/backup/<name in the inventory>/2026-12-25
 ```
 
 ## /home, on the NFS server
