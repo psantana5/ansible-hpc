@@ -17,11 +17,14 @@
   loop_control:
     label: "{{ item.path }}"
 
+# Without SPACK_SKIP_MODULES every login locks the Spack database over NFS. A node
+# that hangs with the lock then stops all installs.
 - name: Load Spack in login shells
   ansible.builtin.copy:
     dest: /etc/profile.d/spack.sh
     content: |
       if [ -r /opt/spack/share/spack/setup-env.sh ]; then
+          export SPACK_SKIP_MODULES=1
           . /opt/spack/share/spack/setup-env.sh
       fi
     mode: "0644"
