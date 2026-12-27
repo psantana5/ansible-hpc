@@ -1,4 +1,28 @@
 ---
+# The exporter runs as the slurm user and calls sinfo and squeue, which the
+# slurm_common role installs. Stop early with a clear message if they are missing.
+- name: Check that Slurm is installed
+  ansible.builtin.command:
+    cmd: getent passwd slurm
+  register: slurm_exporter_slurm_user
+  changed_when: false
+  failed_when: false
+
+- name: Check that sinfo is installed
+  ansible.builtin.stat:
+    path: /usr/bin/sinfo
+  register: slurm_exporter_sinfo
+
+- name: Stop if Slurm is missing
+  ansible.builtin.assert:
+    that:
+      - slurm_exporter_slurm_user.rc == 0
+      - slurm_exporter_sinfo.stat.exists
+    fail_msg: >-
+      slurm_exporter needs the slurm user and the Slurm client commands.
+      Run the slurm_common role on this host first.
+    quiet: true
+
 - name: Install tar
   ansible.builtin.package:
     name: tar
@@ -40,6 +64,18 @@
     state: started
     enabled: true
     daemon_reload: true
+
+- name: Apply a pending restart
+  ansible.builtin.meta: flush_handlers
+
+# systemd reports "started" even when the service exits a second later.
+- name: Wait for slurm-exporter to answer
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ slurm_exporter_port }}/metrics"
+  register: slurm_exporter_metrics
+  until: slurm_exporter_metrics.status == 200
+  retries: 15
+  delay: 2
 
 - name: Open the slurm-exporter port
   ansible.posix.firewalld:
