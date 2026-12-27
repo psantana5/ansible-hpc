@@ -10,6 +10,10 @@ slurm_qos:
     max_wall: "7-00:00:00"
     max_jobs_per_user: 2
     flags: [DenyOnLimit]
+  # Allowed in the physics partition, but not in the physics account, so
+  # verify.yml has to pick another QOS.
+  - name: debug
+    max_wall: "00:30:00"
 slurm_accounts:
   - name: physics
     description: Physics department
@@ -28,7 +32,7 @@ slurm_partitions:
     nodes: [nodo01]
     max_time: "7-00:00:00"
     allow_accounts: [physics]
-    allow_qos: [normal, long]
+    allow_qos: [debug, normal, long]
   - name: chemistry
     allow_accounts: [chemistry]
 cluster_groups:

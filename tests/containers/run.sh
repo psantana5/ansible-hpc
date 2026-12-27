@@ -181,4 +181,24 @@ grep -qx extra <<<"$(on_ctl sacctmgr -nP show account format=account)" ||
 play accounts-change-again "$repo/playbooks/slurm-accounts.yml" --extra-vars "@$here/accounts-changed.yml"
 grep -E 'changed=[1-9]' "$logs/accounts-change-again.log" >/dev/null && fail "the change was not complete in one run"
 
+echo "== Prune"
+# A QOS made by hand. With prune, it goes, and so do the account extra and
+# alice in it. root and normal stay.
+on_ctl sacctmgr -i add qos old >/dev/null
+prune=(--extra-vars "@$here/accounts-changed.yml" --extra-vars '{"slurm_accounts_prune": true}')
+play accounts-prune-check "$repo/playbooks/slurm-accounts.yml" "${prune[@]}" --check --diff
+grep -q 'delete account where name=extra' "$logs/accounts-prune-check.log" || fail "check mode did not show the prune"
+grep -qx extra <<<"$(on_ctl sacctmgr -nP show account format=account)" || fail "prune in check mode removed extra"
+play accounts-prune "$repo/playbooks/slurm-accounts.yml" "${prune[@]}"
+accounts=$(on_ctl sacctmgr -nP show account format=account)
+qos=$(on_ctl sacctmgr -nP show qos format=name)
+grep -qx extra <<<"$accounts" && fail "prune left the account extra"
+grep -qx old <<<"$qos" && fail "prune left the QOS old"
+grep -qx extra <<<"$(on_ctl sacctmgr -nP show assoc user=alice format=account)" && fail "prune left alice in extra"
+for a in root physics chemistry; do grep -qx "$a" <<<"$accounts" || fail "prune removed the account $a"; done
+for q in normal long debug; do grep -qx "$q" <<<"$qos" || fail "prune removed the QOS $q"; done
+[ -n "$(on_ctl sacctmgr -nP show assoc account=root user=root format=user)" ] || fail "prune removed root from root"
+play accounts-prune-again "$repo/playbooks/slurm-accounts.yml" "${prune[@]}"
+grep -E 'changed=[1-9]' "$logs/accounts-prune-again.log" >/dev/null && fail "a second prune changed something"
+
 echo "== All passed"
