@@ -28,7 +28,9 @@ munge -n | ssh nodo01 unmunge
 
 **Jobs stay pending.** The last column of `squeue` has the reason, and `scontrol show job <id>` has the details.
 
-**`slurmctld.yml` fails after moving a user to another group.** Slurm does not remove a user from an account while they have running or pending jobs there. LDAP already has the new group, and the user is in both accounts until you run `slurmctld.yml` again after the jobs have ended.
+**`slurm-accounts.yml` fails after moving a user to another account.** Slurm does not remove a user from an account while they have a running job there. The error names the user and the job. The other changes are made, and the user is in both accounts until you run `slurm-accounts.yml` again after the job has ended.
+
+**A job waits with `QOSMaxWallDurationPerJobLimit` or another QOS reason.** It asks for more than its QOS allows. Give the QOS the `DenyOnLimit` flag to refuse such jobs when they are submitted.
 
 **Jobs are missing from `sacct`.** Check that slurmdbd runs and that the cluster is registered with `sacctmgr show cluster`. Start slurmdbd before slurmctld.
 
