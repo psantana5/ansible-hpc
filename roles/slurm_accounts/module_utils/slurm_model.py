@@ -50,9 +50,11 @@ def seconds(value):
     seconds. None for unset, UNLIMITED or INFINITE."""
     if value is None or value == "":
         return None
-    if isinstance(value, int):
-        return value * 60
-    text = str(value).strip()
+    if not isinstance(value, str):
+        # YAML reads 12:00:00 without quotes as the number 43200, which Slurm
+        # would take as minutes.
+        raise ValueError("not a quoted Slurm time: %r" % (value,))
+    text = value.strip()
     if text.upper() in ("UNLIMITED", "INFINITE"):
         return None
     m = TIME_RE.match(text)
@@ -125,6 +127,20 @@ def normalize(kind, value):
 
 # Checking the model
 
+def _time_error(what, key, value):
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return ("%s has %s %r, a number. Write the time in quotes, such as \"12:00:00\". "
+                "YAML reads 12:00:00 without quotes as 43200, which Slurm takes as minutes."
+                % (what, key, value))
+    try:
+        seconds(value)
+    except ValueError:
+        return "%s has %s %r, which is not a Slurm time." % (what, key, value)
+    return None
+
+
 def _dupes(names):
     seen, dupes = set(), []
     for n in names:
@@ -140,7 +156,7 @@ def validate(qos, accounts, partitions, groups, users, nodes, legacy=False):
     if legacy:
         errors.append(
             "slurm_groups is set, but it has been replaced by cluster_groups, cluster_users, "
-            "slurm_accounts and slurm_qos. See \"Migrating from slurm_groups\" in the README.")
+            "slurm_accounts and slurm_qos. See docs/upgrading.md.")
 
     qos_names = [q.get("name") for q in qos]
     account_names = [a.get("name") for a in accounts]
@@ -169,10 +185,9 @@ def validate(qos, accounts, partitions, groups, users, nodes, legacy=False):
     for q in qos:
         for f in flags(q.get("flags")) - QOS_FLAGS:
             errors.append("QOS %s has the unknown flag %s." % (q.get("name"), f))
-        try:
-            seconds(q.get("max_wall"))
-        except ValueError:
-            errors.append("QOS %s has max_wall %r, which is not a Slurm time." % (q.get("name"), q.get("max_wall")))
+        error = _time_error("QOS %s" % q.get("name"), "max_wall", q.get("max_wall"))
+        if error:
+            errors.append(error)
 
     for a in accounts:
         name = a.get("name")
@@ -237,11 +252,11 @@ def validate(qos, accounts, partitions, groups, users, nodes, legacy=False):
         for q in p.get("allow_qos") or []:
             if q not in known_qos:
                 errors.append("Partition %s allows the QOS %s, which is not in slurm_qos." % (pname, q))
-        try:
-            limit = seconds(p.get("max_time"))
-        except ValueError:
-            errors.append("Partition %s has max_time %r, which is not a Slurm time." % (pname, p.get("max_time")))
+        error = _time_error("Partition %s" % pname, "max_time", p.get("max_time"))
+        if error:
+            errors.append(error)
             continue
+        limit = seconds(p.get("max_time"))
         if limit is None:
             continue
         # Without PartitionTimeLimit, the partition's MaxTime caps the QOS's
@@ -527,6 +542,12 @@ def plan(current, qos, accounts, users, cluster, prune=False):
     for acc in current["accounts"]:
         if acc not in wanted_accounts and acc not in BUILTIN_ACCOUNTS and not prune:
             unmanaged.append("account %s" % acc)
+    # Accounts that exist in the database but have no association in this
+    # cluster. A listed one gets its association from step 2.
+    orphans = sorted(a for a in current.get("orphans", ()) if a not in wanted_accounts
+                     and a not in BUILTIN_ACCOUNTS)
+    if not prune:
+        unmanaged += ["account %s" % a for a in orphans]
     # Children before their parents.
     depth = {}
     for acc in gone_accounts:
@@ -534,8 +555,10 @@ def plan(current, qos, accounts, users, cluster, prune=False):
         while node in current["accounts"] and current["accounts"][node]["parent"] and d < 100:
             node, d = current["accounts"][node]["parent"], d + 1
         depth[acc] = d
-    for acc in sorted(gone_accounts, key=lambda a: -depth[a]):
-        changes.append(Change(5, ["delete", "account", "where", "name=%s" % acc] + where,
+    # Without cluster=, so the account itself goes and not only its association
+    # here. The roles set up one slurmdbd for one cluster.
+    for acc in sorted(gone_accounts, key=lambda a: -depth[a]) + (orphans if prune else []):
+        changes.append(Change(5, ["delete", "account", "where", "name=%s" % acc],
                               "remove account %s" % acc, account=acc))
     wanted_qos = {q["name"] for q in qos}
     for name in sorted(current["qos"]):

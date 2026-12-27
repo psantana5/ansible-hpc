@@ -3,17 +3,23 @@
   ansible.builtin.import_tasks: validate.yml
 
 - name: Make QOS, accounts and users match the lists
-  slurm_accounts:
-    cluster: "{{ slurm_cluster_name }}"
-    qos: "{{ slurm_qos }}"
-    accounts: "{{ slurm_accounts }}"
-    users: "{{ cluster_users }}"
-    prune: "{{ slurm_accounts_prune }}"
-  register: slurm_accounts_result
-
-# slurmctld reads AllowQos in slurm.conf when it starts. A QOS made after that
-# is only known once it reads the file again.
-- name: Make slurmctld read the partitions again
-  ansible.builtin.command: scontrol reconfigure
-  when: slurm_accounts_result.commands | select('search', ' add qos ') | list | length > 0
-  changed_when: true
+  block:
+    - name: Make QOS, accounts and users match the lists
+      slurm_accounts:
+        cluster: "{{ slurm_cluster_name }}"
+        qos: "{{ slurm_qos }}"
+        accounts: "{{ slurm_accounts }}"
+        users: "{{ cluster_users }}"
+        prune: "{{ slurm_accounts_prune }}"
+      register: slurm_accounts_result
+  always:
+    # slurmctld reads AllowQos in slurm.conf when it starts. A QOS made after
+    # that is only known once it reads the file again. This runs also when the
+    # module fails later, for example on a running job, because the next run
+    # would not see the QOS as new.
+    - name: Make slurmctld read the partitions again
+      ansible.builtin.command: scontrol reconfigure
+      when:
+        - not ansible_check_mode
+        - slurm_accounts_result.added_qos | default([]) | length > 0
+      changed_when: true

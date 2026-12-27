@@ -51,6 +51,7 @@ def read_state(module, cluster):
         sacctmgr(module, "-nP", "show", "account", "format=account,description"))
     for name, account in state["accounts"].items():
         account["description"] = descriptions.get(name)
+    state["orphans"] = [name for name in descriptions if name not in state["accounts"]]
     return state
 
 
@@ -80,11 +81,16 @@ def main():
         module.exit_json(**result)
 
     blocked, done = [], []
+    # The QOS that were made, also when a later command fails, so the role can
+    # make slurmctld read slurm.conf again.
+    result["added_qos"] = []
     for change in changes:
         rc, out, err = module.run_command(["sacctmgr", "-i"] + change.argv)
         text = (out + err).strip()
         if rc == 0 or any(n in text for n in NOTHING):
             done.append(change.summary)
+            if change.argv[:2] == ["add", "qos"]:
+                result["added_qos"].append(change.argv[2])
             continue
         if "Job(s) active" in text:
             # Finish the rest, then fail and say who it was.

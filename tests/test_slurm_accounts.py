@@ -76,13 +76,14 @@ class Values(unittest.TestCase):
         self.assertEqual(m.seconds("7-0"), 7 * 86400)
         self.assertEqual(m.seconds("2-12"), 2 * 86400 + 12 * 3600)
         self.assertEqual(m.seconds("90"), 90 * 60)
-        self.assertEqual(m.seconds(90), 90 * 60)
         self.assertEqual(m.seconds("01:30:00"), 5400)
         self.assertEqual(m.seconds("10:30"), 630)
         self.assertIsNone(m.seconds("UNLIMITED"))
         self.assertIsNone(m.seconds(""))
         with self.assertRaises(ValueError):
             m.seconds("a week")
+        with self.assertRaises(ValueError):
+            m.seconds(43200)
 
     def test_tres_memory_is_compared_in_mb(self):
         self.assertEqual(m.tres("cpu=8,mem=4G"), {"cpu": "8", "mem": "4096"})
@@ -218,11 +219,20 @@ class Prune(unittest.TestCase):
         # users in extra go with the account.
         changes, unmanaged = m.plan(self.current(), QOS[1:], ACCOUNTS, USERS, CLUSTER, prune=True)
         self.assertEqual(argvs(changes), [
-            "delete account where name=sub cluster=hpc",
-            "delete account where name=extra cluster=hpc",
+            "delete account where name=sub",
+            "delete account where name=extra",
             "delete qos where name=old",
         ])
         self.assertEqual(unmanaged, [])
+
+
+    def test_accounts_without_association(self):
+        s = applied()
+        s["orphans"] = ["lost", "physics"]
+        changes, unmanaged = m.plan(s, QOS, ACCOUNTS, USERS, CLUSTER, prune=False)
+        self.assertEqual((argvs(changes), unmanaged), ([], ["account lost"]))
+        changes, unmanaged = m.plan(s, QOS, ACCOUNTS, USERS, CLUSTER, prune=True)
+        self.assertEqual((argvs(changes), unmanaged), (["delete account where name=lost"], []))
 
 
 class Validation(unittest.TestCase):
@@ -234,7 +244,7 @@ class Validation(unittest.TestCase):
         self.assertTrue(any(text in e for e in found), "%r not in %r" % (text, found))
 
     def test_legacy_slurm_groups(self):
-        self.check("Migrating from slurm_groups", legacy=True)
+        self.check("docs/upgrading.md", legacy=True)
 
     def test_upper_case_names(self):
         self.check("account name 'Physics'", accounts=[dict(ACCOUNTS[0], name="Physics")])
@@ -280,6 +290,11 @@ class Validation(unittest.TestCase):
     def test_bad_values(self):
         self.check("unknown flag DenyOnLimits", qos=[QOS[0], dict(QOS[1], flags=["DenyOnLimits"])])
         self.check("not a Slurm time", qos=[dict(QOS[0], max_wall="a day"), QOS[1]])
+
+    def test_times_must_be_quoted(self):
+        # max_wall: 12:00:00 without quotes, as YAML reads it.
+        self.check("QOS normal has max_wall 43200, a number", qos=[dict(QOS[0], max_wall=43200), QOS[1]])
+        self.check("Partition physics has max_time 90, a number", partitions=[dict(PARTITIONS[1], max_time=90)])
         self.check("fairshare 0", accounts=[dict(ACCOUNTS[0], fairshare=0)])
         self.check("admin_level Root", users=[dict(USERS[0], admin_level="Root")])
         self.check("Only one partition can be the default",

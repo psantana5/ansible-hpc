@@ -1,5 +1,5 @@
 ---
-# The lists are set in inventory/group_vars/all/accounts.yml. See the README.
+# The lists are set in inventory/group_vars/all/accounts.yml. See docs/accounts.md.
 slurm_qos: []
 slurm_accounts: []
 cluster_users: []
