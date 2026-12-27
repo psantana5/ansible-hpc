@@ -21,7 +21,7 @@ network=ahpc-ci
 subnet=172.30.98
 image=ahpc-ci-rocky9
 nodes="slurmdb01:10 slurm01:11 nodo01:12 ldap01:13 mon01:14"
-playbooks="openldap ldap-client slurmdbd slurmctld slurm-accounts compute monitoring slurm-power-monitoring"
+playbooks="time openldap ldap-client slurmdbd slurmctld slurm-accounts compute monitoring slurm-power-monitoring"
 
 cleanup() {
     if [ "${KEEP:-0}" != 1 ]; then
@@ -79,6 +79,16 @@ vault_ear_db_password: "$(password)"
 # Small, so that five containers fit on a CI runner.
 mariadb_buffer_pool_size: 128M
 EOF
+# Alerts go to a mail server on slurm01, which prints what it gets. The file
+# name sorts after main.yml, so it wins.
+cat > "$work/group_vars/all/test-mail.yml" <<EOF
+---
+smtp_server: "$subnet.11"
+smtp_port: 2525
+smtp_use_tls: false
+smtp_username: ""
+EOF
+docker exec -d ahpc-ci-slurm01 sh -c 'python3 -u -W ignore -m smtpd -n -c DebuggingServer 0.0.0.0:2525 >/root/mail.log 2>&1'
 cat > "$work/ansible.cfg" <<EOF
 [defaults]
 inventory = $work/hosts.yml
@@ -134,6 +144,29 @@ if out=$(on_ctl runuser -u alice -- sbatch --chdir=/tmp -p batch -q long -t 8-0 
 fi
 grep -qi "QOSMaxWallDurationPerJobLimit\|time limit" <<<"$out" ||
     fail "a job over max_wall was refused for another reason: $out"
+
+on_mon() { docker exec ahpc-ci-mon01 "$@"; }
+prom() { on_mon curl -sf "http://127.0.0.1:9090/api/v1/$1"; }
+grep -q '"activeAlertmanagers":\[{' <<<"$(prom alertmanagers)" || fail "Prometheus does not know Alertmanager"
+# Each rule has been evaluated once within a minute. A wrong expression shows
+# up as health err.
+for _ in $(seq 12); do
+    rules=$(prom rules)
+    grep -q '"health":"unknown"' <<<"$rules" || break
+    sleep 5
+done
+grep -q '"name":"SlurmNodesUnavailable"' <<<"$rules" || fail "the alert rules are not loaded"
+if grep -q '"health":"err"' <<<"$rules"; then fail "an alert rule does not work: $rules"; fi
+on_mon curl -sf -XPOST -H 'Content-Type: application/json' http://127.0.0.1:9093/api/v2/alerts \
+    -d '[{"labels":{"alertname":"ContainerTest","severity":"warning"}}]' >/dev/null
+for _ in $(seq 24); do
+    grep -q ContainerTest <<<"$(on_ctl cat /root/mail.log)" && break
+    sleep 5
+done
+grep -q ContainerTest <<<"$(on_ctl cat /root/mail.log)" || fail "Alertmanager did not mail the test alert"
+[ "$(docker exec ahpc-ci-nodo01 systemctl is-active chronyd)" = active ] || fail "chronyd is not running"
+grep -q '^node_systemd_unit_state{name="slurmd.service",state="active"' <<<"$(docker exec ahpc-ci-nodo01 curl -s localhost:9100/metrics)" ||
+    fail "node_exporter does not export the state of slurmd"
 
 echo "== Second run, which should change nothing"
 changed=0
