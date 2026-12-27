@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Alertmanager
+
+[Container]
+ContainerName=alertmanager
+Image={{ alertmanager_image }}
+Network=monitoring.network
+PublishPort=127.0.0.1:{{ alertmanager_port }}:9093
+Exec=--config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager
+Volume={{ monitoring_dir }}/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro,Z
+Volume={{ monitoring_dir }}/alertmanager/smtp_password:/etc/alertmanager/smtp_password:ro,Z
+Volume={{ monitoring_dir }}/alertmanager/data:/alertmanager:Z
+
+[Service]
+Restart=always
+# The first start pulls the image, which can take longer than the default 90 s.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

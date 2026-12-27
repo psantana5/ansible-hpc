@@ -6,7 +6,16 @@ monitoring_dir: /opt/monitoring
 prometheus_version: "3.17.0"
 # renovate: datasource=docker depName=grafana/grafana
 grafana_version: "13.4.1"
+# renovate: datasource=docker depName=prom/alertmanager extractVersion=^v(?<version>.+)$
+alertmanager_version: "0.35.1"
 prometheus_port: 9090
 grafana_port: 3000
+# Only published on 127.0.0.1. Reach it with ssh -L 9093:127.0.0.1:9093 to
+# silence an alert.
+alertmanager_port: 9093
+# Alerts are mailed here, with the SMTP settings of the usage reports.
+alert_email: "{{ report_recipient }}"
+# How often an alert that is still firing is mailed again.
+alert_repeat_interval: 4h
 # How long Prometheus keeps its data.
 prometheus_retention: 15d

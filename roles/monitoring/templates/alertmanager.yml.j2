@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+global:
+  smtp_smarthost: "{{ smtp_server }}:{{ smtp_port }}"
+  smtp_from: "{{ smtp_from }}"
+  smtp_require_tls: {{ smtp_use_tls | bool | lower }}
+{% if smtp_username %}
+  smtp_auth_username: "{{ smtp_username }}"
+  smtp_auth_password_file: /etc/alertmanager/smtp_password
+{% endif %}
+
+route:
+  receiver: email
+  group_by: [alertname]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: {{ alert_repeat_interval }}
+
+receivers:
+  - name: email
+    email_configs:
+      - to: "{{ alert_email }}"
+        send_resolved: true

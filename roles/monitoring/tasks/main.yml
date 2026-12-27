@@ -29,6 +29,7 @@
     mode: "0755"
   loop:
     - prometheus
+    - alertmanager
     - grafana/provisioning/datasources
     - grafana/provisioning/dashboards
     - grafana/dashboards
@@ -43,6 +44,32 @@
   loop:
     - prometheus/data
     - grafana/data
+
+# The Alertmanager image runs as nobody.
+- name: Create the Alertmanager data directory
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/alertmanager/data"
+    state: directory
+    owner: "65534"
+    group: "65534"
+    mode: "0755"
+
+- name: Configure Alertmanager
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: "{{ monitoring_dir }}/alertmanager/alertmanager.yml"
+    mode: "0644"
+  notify: Restart monitoring containers
+
+- name: Write the SMTP password for Alertmanager
+  ansible.builtin.copy:
+    content: "{{ smtp_password }}"
+    dest: "{{ monitoring_dir }}/alertmanager/smtp_password"
+    owner: "65534"
+    group: "65534"
+    mode: "0400"
+  no_log: true
+  notify: Restart monitoring containers
 
 - name: Configure Prometheus and Grafana
   ansible.builtin.template:
@@ -80,6 +107,7 @@
   loop:
     - {repo: prometheus/prometheus, version: "{{ prometheus_version }}"}
     - {repo: grafana/grafana, version: "{{ grafana_version }}"}
+    - {repo: prometheus/alertmanager, version: "{{ alertmanager_version }}"}
   loop_control:
     label: "{{ item.repo }}"
   register: monitoring_latest
@@ -97,6 +125,9 @@
     monitoring_grafana_release: >-
       {{ monitoring_latest.results[1].location | regex_replace('^.*/tag/v', '')
          if grafana_version == 'latest' else grafana_version }}
+    monitoring_alertmanager_release: >-
+      {{ monitoring_latest.results[2].location | regex_replace('^.*/tag/v', '')
+         if alertmanager_version == 'latest' else alertmanager_version }}
 
 - name: Write the Grafana settings
   ansible.builtin.template:
@@ -114,26 +145,29 @@
     mode: "0644"
   loop:
     - monitoring.network
+    - alertmanager.container
     - prometheus.container
     - grafana.container
   notify: Restart monitoring containers
 
-- name: Start Prometheus and Grafana
+- name: Start Alertmanager, Prometheus and Grafana
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     state: started
     daemon_reload: true
   loop:
+    - alertmanager
     - prometheus
     - grafana
 
 - name: Apply configuration changes now
   ansible.builtin.meta: flush_handlers
 
-- name: Wait for Prometheus and Grafana to answer
+- name: Wait for Alertmanager, Prometheus and Grafana to answer
   ansible.builtin.uri:
     url: "{{ item }}"
   loop:
+    - "http://127.0.0.1:{{ alertmanager_port }}/-/ready"
     - "http://127.0.0.1:{{ prometheus_port }}/-/ready"
     - "http://127.0.0.1:{{ grafana_port }}/api/health"
   register: monitoring_health

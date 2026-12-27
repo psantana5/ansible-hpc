@@ -6,6 +6,20 @@
 node_exporter_version: "1.13.1"
 node_exporter_port: 9100
 node_exporter_textfile_dir: /var/lib/node_exporter/textfile_collector
+# Services whose state is exported, so that Prometheus can alert when one
+# stops. A service that is not installed on a host is left out.
+node_exporter_systemd_units:
+  - chronyd
+  - munge
+  - slurmctld
+  - slurmdbd
+  - slurmd
+  - mariadb
+  - slapd
+  - sssd
+  - autofs
+  - nfs-server
+  - named
 # Networks that may scrape the exporter, for example the Prometheus server's.
 # Empty opens the port to everyone.
 node_exporter_allowed_networks: "{{ [cluster_network] if cluster_network is defined else [] }}"
