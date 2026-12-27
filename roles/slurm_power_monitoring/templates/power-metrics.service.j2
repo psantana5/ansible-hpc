@@ -3,6 +3,7 @@ Description=Node and Slurm job power metrics
 After=network-online.target
 
 [Service]
+Environment=POWER_METRICS_OUTPUT={{ node_exporter_textfile_dir }}/power_metrics.prom
 ExecStart=/usr/local/bin/power_metrics.py
 Restart=always
 RestartSec=10

@@ -70,5 +70,5 @@
     - name: Save the result on the control machine
       ansible.builtin.fetch:
         src: "{{ hpl_dir }}/HPL.out"
-        dest: "{{ playbook_dir }}/../results/hpl/{{ inventory_hostname }}.out"
+        dest: "{{ hpl_results_dir }}/{{ inventory_hostname }}.out"
         flat: true

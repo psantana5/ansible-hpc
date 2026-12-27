@@ -80,10 +80,6 @@ slurm_groups:
 # NFS
 nfs_server_host: "{{ hostvars[groups['nfs_servers'][0]]['ansible_host'] }}"
 
-# Spack
-spack_git_repo: "https://github.com/spack/spack.git"
-spack_version: "v0.23.1"
-
 # Monitoring
 grafana_admin_password: "{{ vault_grafana_admin_password }}"
 node_exporter_version: "1.6.1"

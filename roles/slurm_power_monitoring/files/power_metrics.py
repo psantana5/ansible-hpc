@@ -11,7 +11,8 @@ import subprocess
 import time
 from pathlib import Path
 
-OUTPUT = Path("/var/lib/node_exporter/textfile_collector/power_metrics.prom")
+OUTPUT = Path(os.environ.get("POWER_METRICS_OUTPUT",
+                           "/var/lib/node_exporter/textfile_collector/power_metrics.prom"))
 RAPL = Path("/sys/class/powercap")
 INTERVAL = 60
 SAMPLE_SECONDS = 1

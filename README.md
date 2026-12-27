@@ -77,6 +77,7 @@ In December 2026 these were run on five Rocky Linux 9 virtual machines:
 - `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
 - `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
 - `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot, and `dnf update` rebuilds them for a new kernel.
+- In December 2026, also in Rocky Linux 9.9 containers with systemd and ansible-core 2.19: `slurmdbd.yml`, `slurmctld.yml`, `compute.yml`, `monitoring.yml` and `slurm-power-monitoring.yml` on three containers, with a job running. slurm-exporter showed the allocated CPUs, and the job got its own power line with CPU power from RAPL. The third run changed nothing. The `spack`, `hpl` and `slurm_power_monitoring` roles were also run alone, without the inventory's variables.
 
 Not tested:
 
@@ -98,6 +99,8 @@ Not tested:
 - LDAP users are created without a password. Set one with `ldappasswd`.
 - `/scratch` and `/apps/spack` are exported with `no_root_squash`, so root on any node is root there.
 - Prometheus and slurm-exporter have no login. Keep the cluster network closed to others.
+- Run alone, the `hpl` role only builds HPL. Set `hpl_run_benchmark: true` to run it, as `playbooks/hpl.yml` does. A run uses every core and, by default, 80% of the memory (`hpl_memory_fraction`).
+- `slurm_exporter` stops with an error if Slurm is not installed on the host. The exporter, node_exporter and the power collector are checked after they start, so a service that exits straight away fails the run.
 
 ## License
 

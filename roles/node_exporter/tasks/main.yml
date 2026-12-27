@@ -32,6 +32,18 @@
     enabled: true
     daemon_reload: true
 
+- name: Apply a pending restart
+  ansible.builtin.meta: flush_handlers
+
+# systemd reports "started" even when the service exits a second later.
+- name: Wait for node_exporter to answer
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9100/metrics
+  register: node_exporter_metrics
+  until: node_exporter_metrics.status == 200
+  retries: 15
+  delay: 2
+
 - name: Open the node_exporter port
   ansible.posix.firewalld:
     port: 9100/tcp
