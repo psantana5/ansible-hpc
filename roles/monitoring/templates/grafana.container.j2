@@ -1,0 +1,22 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Grafana
+After=prometheus.service
+
+[Container]
+ContainerName=grafana
+Image={{ grafana_image }}
+User=1000:1000
+Network=monitoring.network
+PublishPort={{ grafana_port }}:3000
+# The admin password is in this file, readable by root only.
+EnvironmentFile={{ monitoring_dir }}/grafana.env
+Volume={{ monitoring_dir }}/grafana/data:/var/lib/grafana:Z
+Volume={{ monitoring_dir }}/grafana/provisioning:/etc/grafana/provisioning:ro,Z
+Volume={{ monitoring_dir }}/grafana/dashboards:/etc/grafana/dashboards:ro,Z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

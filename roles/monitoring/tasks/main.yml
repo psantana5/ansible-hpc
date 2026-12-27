@@ -1,23 +1,26 @@
 ---
-- name: Add the Docker repository
-  ansible.builtin.get_url:
-    url: https://download.docker.com/linux/centos/docker-ce.repo
-    dest: /etc/yum.repos.d/docker-ce.repo
-    mode: "0644"
-
-- name: Install Docker
+- name: Install Podman
   ansible.builtin.package:
-    name:
-      - docker-ce
-      - docker-ce-cli
-      - containerd.io
-      - docker-compose-plugin
+    name: podman
 
-- name: Start Docker
-  ansible.builtin.service:
-    name: docker
-    state: started
-    enabled: true
+# Earlier versions ran the containers with Docker Compose. Stop them so that the
+# ports are free. Docker itself is left installed.
+- name: Look for the old Docker Compose setup
+  ansible.builtin.stat:
+    path: "{{ monitoring_dir }}/docker-compose.yml"
+  register: monitoring_old_compose
+
+- name: Stop the old Docker containers
+  ansible.builtin.command:
+    cmd: docker compose down
+    chdir: "{{ monitoring_dir }}"
+  when: monitoring_old_compose.stat.exists
+  changed_when: true
+
+- name: Remove the old docker-compose.yml
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/docker-compose.yml"
+    state: absent
 
 - name: Create configuration directories
   ansible.builtin.file:
@@ -66,18 +69,77 @@
     - slurm_power_dashboard.json
     - proxmox_power_dashboard.json
 
-- name: Write docker-compose.yml
-  ansible.builtin.template:
-    src: docker-compose.yml.j2
-    dest: "{{ monitoring_dir }}/docker-compose.yml"
-    mode: "0600"
+# GitHub redirects /releases/latest to the newest release. Unlike the API, it
+# has no limit of 60 calls an hour.
+- name: Find the latest Prometheus and Grafana releases
+  ansible.builtin.uri:
+    url: "https://github.com/{{ item.repo }}/releases/latest"
+    method: HEAD
+    follow_redirects: none
+    status_code: 302
+  loop:
+    - {repo: prometheus/prometheus, version: "{{ prometheus_version }}"}
+    - {repo: grafana/grafana, version: "{{ grafana_version }}"}
+  loop_control:
+    label: "{{ item.repo }}"
+  register: monitoring_latest
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: item.version == 'latest'
 
-- name: Start the containers
-  ansible.builtin.command:
-    cmd: docker compose up -d
-    chdir: "{{ monitoring_dir }}"
-  register: monitoring_compose
-  changed_when: "'Created' in monitoring_compose.stderr or 'Started' in monitoring_compose.stderr"
+# A new version changes the container units, which restarts the containers.
+- name: Choose the versions
+  ansible.builtin.set_fact:
+    monitoring_prometheus_release: >-
+      {{ monitoring_latest.results[0].location | regex_replace('^.*/tag/v', '')
+         if prometheus_version == 'latest' else prometheus_version }}
+    monitoring_grafana_release: >-
+      {{ monitoring_latest.results[1].location | regex_replace('^.*/tag/v', '')
+         if grafana_version == 'latest' else grafana_version }}
+
+- name: Write the Grafana settings
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: "{{ monitoring_dir }}/grafana.env"
+    mode: "0600"
+  no_log: true
+  notify: Restart monitoring containers
+
+# Quadlet turns these files into prometheus.service and grafana.service.
+- name: Write the container units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/containers/systemd/{{ item }}"
+    mode: "0644"
+  loop:
+    - monitoring.network
+    - prometheus.container
+    - grafana.container
+  notify: Restart monitoring containers
+
+- name: Start Prometheus and Grafana
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    daemon_reload: true
+  loop:
+    - prometheus
+    - grafana
+
+- name: Apply configuration changes now
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for Prometheus and Grafana to answer
+  ansible.builtin.uri:
+    url: "{{ item }}"
+  loop:
+    - "http://127.0.0.1:{{ prometheus_port }}/-/ready"
+    - "http://127.0.0.1:{{ grafana_port }}/api/health"
+  register: monitoring_health
+  until: monitoring_health.status == 200
+  retries: 30
+  delay: 5
 
 - name: Open the Prometheus and Grafana ports
   ansible.posix.firewalld:
@@ -86,5 +148,5 @@
     immediate: true
     state: enabled
   loop:
-    - 9090/tcp
-    - 3000/tcp
+    - "{{ prometheus_port }}/tcp"
+    - "{{ grafana_port }}/tcp"

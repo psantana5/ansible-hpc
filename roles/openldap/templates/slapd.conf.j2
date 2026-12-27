@@ -9,7 +9,7 @@ pidfile  /run/openldap/slapd.pid
 argsfile /run/openldap/slapd.args
 loglevel {{ ldap_log_level }}
 
-TLSCACertificateFile  {{ ldap_tls_cert_path }}
+TLSCACertificateFile  {{ ldap_tls_ca_path }}
 TLSCertificateFile    {{ ldap_tls_cert_path }}
 TLSCertificateKeyFile {{ ldap_tls_key_path }}
 

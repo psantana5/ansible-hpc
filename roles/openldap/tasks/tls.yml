@@ -1,4 +1,32 @@
 ---
+# A small CA of the cluster's own signs the server certificate. The clients get
+# the CA certificate and verify the server with it.
+- name: Create the CA key
+  community.crypto.openssl_privatekey:
+    path: "{{ ldap_tls_ca_key_path }}"
+    size: 4096
+    mode: "0400"
+
+- name: Create the CA signing request
+  community.crypto.openssl_csr:
+    path: "{{ ldap_tls_ca_path }}.csr"
+    privatekey_path: "{{ ldap_tls_ca_key_path }}"
+    common_name: "{{ ldap_tls_ca_name }}"
+    basic_constraints: ["CA:TRUE"]
+    basic_constraints_critical: true
+    key_usage: [keyCertSign, cRLSign]
+    key_usage_critical: true
+    mode: "0644"
+
+- name: Create the CA certificate
+  community.crypto.x509_certificate:
+    path: "{{ ldap_tls_ca_path }}"
+    csr_path: "{{ ldap_tls_ca_path }}.csr"
+    privatekey_path: "{{ ldap_tls_ca_key_path }}"
+    provider: selfsigned
+    selfsigned_not_after: "+3650d"
+    mode: "0644"
+
 - name: Create the private key
   community.crypto.openssl_privatekey:
     path: "{{ ldap_tls_key_path }}"
@@ -14,13 +42,18 @@
     privatekey_path: "{{ ldap_tls_key_path }}"
     common_name: "{{ ldap_server }}"
     subject_alt_name: "DNS:{{ ldap_server }}"
+    extended_key_usage: [serverAuth]
     mode: "0644"
 
-- name: Create the self-signed certificate
+# Replaces the self-signed certificate of earlier versions.
+- name: Create the server certificate, signed by the CA
   community.crypto.x509_certificate:
     path: "{{ ldap_tls_cert_path }}"
     csr_path: "{{ ldap_tls_cert_path }}.csr"
     privatekey_path: "{{ ldap_tls_key_path }}"
-    provider: selfsigned
+    provider: ownca
+    ownca_path: "{{ ldap_tls_ca_path }}"
+    ownca_privatekey_path: "{{ ldap_tls_ca_key_path }}"
+    ownca_not_after: "+825d"
     mode: "0644"
   notify: Restart slapd

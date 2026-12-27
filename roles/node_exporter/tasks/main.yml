@@ -3,14 +3,41 @@
   ansible.builtin.package:
     name: tar
 
+# GitHub redirects /releases/latest to the newest release. Unlike the API, it
+# has no limit of 60 calls an hour.
+- name: Find the latest node_exporter release
+  ansible.builtin.uri:
+    url: https://github.com/prometheus/node_exporter/releases/latest
+    method: HEAD
+    follow_redirects: none
+    status_code: 302
+  register: node_exporter_latest
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: node_exporter_version == 'latest'
+
+- name: Choose the node_exporter version
+  ansible.builtin.set_fact:
+    node_exporter_release: >-
+      {{ node_exporter_latest.location | regex_replace('^.*/tag/v', '')
+         if node_exporter_version == 'latest' else node_exporter_version }}
+
 - name: Download node_exporter
+  ansible.builtin.get_url:
+    url: "{{ node_exporter_url }}/{{ node_exporter_name }}.tar.gz"
+    dest: "/opt/{{ node_exporter_name }}.tar.gz"
+    checksum: "sha256:{{ node_exporter_url }}/sha256sums.txt"
+    mode: "0644"
+
+- name: Unpack node_exporter
   ansible.builtin.unarchive:
-    src: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-amd64.tar.gz"
+    src: "/opt/{{ node_exporter_name }}.tar.gz"
     dest: /opt
     remote_src: true
     owner: root
     group: root
-    creates: "/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter"
+    creates: "/opt/{{ node_exporter_name }}/node_exporter"
 
 - name: Create the textfile collector directory
   ansible.builtin.file:
@@ -38,15 +65,25 @@
 # systemd reports "started" even when the service exits a second later.
 - name: Wait for node_exporter to answer
   ansible.builtin.uri:
-    url: http://127.0.0.1:9100/metrics
+    url: "http://127.0.0.1:{{ node_exporter_port }}/metrics"
   register: node_exporter_metrics
   until: node_exporter_metrics.status == 200
   retries: 15
   delay: 2
 
-- name: Open the node_exporter port
+# Only node_exporter_allowed_networks may reach the port. With none, it is open to all.
+- name: Allow the node_exporter port from the cluster network
   ansible.posix.firewalld:
-    port: 9100/tcp
+    rich_rule: "rule family=ipv4 source address={{ item }} port port={{ node_exporter_port }} protocol=tcp accept"
     permanent: true
     immediate: true
     state: enabled
+  loop: "{{ node_exporter_allowed_networks }}"
+
+- name: Open the node_exporter port to all, or close it
+  ansible.posix.firewalld:
+    port: "{{ node_exporter_port }}/tcp"
+    permanent: true
+    immediate: true
+    # Earlier versions opened it to all. Close that when networks are set.
+    state: "{{ 'disabled' if node_exporter_allowed_networks | length > 0 else 'enabled' }}"

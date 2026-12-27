@@ -1,2 +1,4 @@
 ---
 mariadb_buffer_pool_size: "1G"
+# Settings in slurmdbd.conf to change or add, such as {PurgeJobAfter: 24month}.
+slurmdbd_conf_options: {}

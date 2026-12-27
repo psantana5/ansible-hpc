@@ -1,9 +1,9 @@
 ---
 galaxy_info:
   author: Pau Santana
-  description: Installs Spack from git
+  description: "Installs Spack from git"
   license: MIT
-  min_ansible_version: "2.15"
+  min_ansible_version: "2.19"
   platforms:
     - name: EL
       versions: ["9"]

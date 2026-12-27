@@ -1,11 +1,12 @@
 ---
 - name: Create the EAR database
   ansible.builtin.command:
+    # -p reads the password from stdin, so it is not visible in ps like -P would be.
     argv:
       - "{{ ear_install_path }}/sbin/edb_create"
       - -r
-      - -P
-      - "{{ mysql_root_password }}"
+      - -p
+    stdin: "{{ mysql_root_password }}"
     creates: "/var/lib/mysql/{{ ear_db_name }}"
   environment:
     EAR_ETC: "{{ ear_etc }}"

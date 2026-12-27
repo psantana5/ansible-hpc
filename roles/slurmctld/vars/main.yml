@@ -1,0 +1,12 @@
+---
+slurmctld_hardware_vars: [slurm_sockets, slurm_cores_per_socket, slurm_threads_per_core, slurm_real_memory]
+slurmctld_nodes_without_hardware: >-
+  {{ groups['compute'] | reject('in', slurmctld_nodes_with_hardware) | list }}
+slurmctld_nodes_with_hardware: >-
+  {%- set ok = [] -%}
+  {%- for node in groups['compute'] -%}
+    {%- if slurmctld_hardware_vars | reject('in', hostvars[node]) | list | length == 0 -%}
+      {%- set _ = ok.append(node) -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ ok }}

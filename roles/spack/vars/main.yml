@@ -1,0 +1,2 @@
+---
+spack_packages_dir: "{{ spack_install_dir }}/var/spack/package_repos/builtin"

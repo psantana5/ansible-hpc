@@ -1,6 +1,8 @@
 ---
 hpl_version: "2.3"
 hpl_url: "https://www.netlib.org/benchmark/hpl/hpl-{{ hpl_version }}.tar.gz"
+# netlib publishes no checksum. This is the one Spack's hpl package uses for 2.3.
+hpl_sha256: 32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830
 hpl_dir: /opt/hpl
 hpl_user: hpluser
 

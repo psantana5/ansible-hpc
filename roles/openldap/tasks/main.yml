@@ -40,6 +40,70 @@
     - ldap
     - ldaps
 
+# uid and gid numbers own the files in /home. They come from slurm_groups and
+# are never derived from the order of the list.
+- name: Check the users and groups in slurm_groups
+  ansible.builtin.assert:
+    that:
+      - slurm_groups | selectattr('gid', 'undefined') | list | length == 0
+      - openldap_members | selectattr('uid', 'undefined') | list | length == 0
+      - openldap_gids | unique | length == openldap_gids | length
+      - openldap_uids | unique | length == openldap_uids | length
+      - openldap_names | unique | length == openldap_names | length
+    fail_msg: >-
+      Every group in slurm_groups needs a unique gid, and every member a name and a unique uid.
+      A user can only be in one group.
+    quiet: true
+  vars:
+    openldap_members: "{{ slurm_groups | map(attribute='members') | flatten }}"
+    openldap_gids: "{{ slurm_groups | map(attribute='gid') | list }}"
+    openldap_uids: "{{ openldap_members | map(attribute='uid') | list }}"
+    openldap_names: "{{ openldap_members | map(attribute='name') | list }}"
+
+# Changing a number in LDAP, or giving an old number to a new user, would hand
+# files in /home to someone else. So compare first and stop before any change. See "Good to know" in the README.
+- name: Read the numbers already in LDAP
+  community.general.ldap_search:
+    dn: "{{ ldap_base_dn }}"
+    scope: subordinate
+    filter: "(|(objectClass=posixAccount)(objectClass=posixGroup))"
+    attrs: [uid, cn, uidNumber, gidNumber, objectClass]
+    server_uri: ldap://127.0.0.1
+    bind_dn: "{{ ldap_root_dn }}"
+    bind_pw: "{{ ldap_root_password }}"
+  register: openldap_existing
+
+- name: Stop if LDAP has other numbers than slurm_groups
+  ansible.builtin.assert:
+    that: openldap_mismatches | length == 0
+    fail_msg: >-
+      slurm_groups does not match LDAP: {{ openldap_mismatches | join(', ') }}.
+      Use the numbers that LDAP has, and pick unused ones for new users and groups.
+    quiet: true
+  vars:
+    openldap_wanted_uid: "{{ dict(slurm_groups | map(attribute='members') | flatten | map(attribute='name') | zip(slurm_groups | map(attribute='members') | flatten | map(attribute='uid'))) }}"
+    openldap_wanted_gid: "{{ dict(slurm_groups | map(attribute='name') | zip(slurm_groups | map(attribute='gid'))) }}"
+    openldap_mismatches: >-
+      {%- set bad = [] -%}
+      {%- for e in openldap_existing.results -%}
+        {%- set uid = e.get('uid') if e.get('uid') is string or e.get('uid') is none else e.get('uid') | first -%}
+        {%- set cn = e.get('cn') if e.get('cn') is string or e.get('cn') is none else e.get('cn') | first -%}
+        {%- if uid is not none -%}
+          {%- if uid in openldap_wanted_uid and (e.get('uidNumber') | string) != (openldap_wanted_uid[uid] | string) -%}
+            {%- set _ = bad.append(uid ~ ' has uid ' ~ e.get('uidNumber')) -%}
+          {%- elif uid not in openldap_wanted_uid and (e.get('uidNumber', -1) | int) in (openldap_wanted_uid.values() | map('int') | list) -%}
+            {%- set _ = bad.append(uid ~ ', not in slurm_groups, already has uid ' ~ e.get('uidNumber')) -%}
+          {%- endif -%}
+        {%- elif cn is not none -%}
+          {%- if cn in openldap_wanted_gid and (e.get('gidNumber') | string) != (openldap_wanted_gid[cn] | string) -%}
+            {%- set _ = bad.append(cn ~ ' has gid ' ~ e.get('gidNumber')) -%}
+          {%- elif cn not in openldap_wanted_gid and (e.get('gidNumber', -1) | int) in (openldap_wanted_gid.values() | map('int') | list) -%}
+            {%- set _ = bad.append(cn ~ ', not in slurm_groups, already has gid ' ~ e.get('gidNumber')) -%}
+          {%- endif -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ bad }}
+
 - name: Create groups
   community.general.ldap_entry:
     dn: "cn={{ item.name }},ou=Groups,{{ ldap_base_dn }}"
@@ -47,34 +111,46 @@
     attributes:
       cn: "{{ item.name }}"
       description: "{{ item.description }}"
-      gidNumber: "{{ ldap_first_gid + openldap_group_index }}"
-      memberUid: "{{ item.members }}"
+      gidNumber: "{{ item.gid }}"
+      memberUid: "{{ item.members | map(attribute='name') | list }}"
     server_uri: ldap://127.0.0.1
     bind_dn: "{{ ldap_root_dn }}"
     bind_pw: "{{ ldap_root_password }}"
   loop: "{{ slurm_groups }}"
   loop_control:
-    index_var: openldap_group_index
+    label: "{{ item.name }}"
+
+# ldap_entry leaves existing entries alone, so new members would never be added.
+- name: Keep the group members up to date
+  community.general.ldap_attrs:
+    dn: "cn={{ item.name }},ou=Groups,{{ ldap_base_dn }}"
+    attributes:
+      memberUid: "{{ item.members | map(attribute='name') | list }}"
+    state: exact
+    server_uri: ldap://127.0.0.1
+    bind_dn: "{{ ldap_root_dn }}"
+    bind_pw: "{{ ldap_root_password }}"
+  loop: "{{ slurm_groups }}"
+  loop_control:
     label: "{{ item.name }}"
 
 # Users have no password until you set one with ldappasswd.
 - name: Create users
   community.general.ldap_entry:
-    dn: "uid={{ item.1 }},ou=People,{{ ldap_base_dn }}"
+    dn: "uid={{ item.1.name }},ou=People,{{ ldap_base_dn }}"
     objectClass:
       - inetOrgPerson
       - posixAccount
     attributes:
-      cn: "{{ item.1 }}"
-      sn: "{{ item.1 }}"
-      uidNumber: "{{ ldap_first_uid + openldap_user_index }}"
-      gidNumber: "{{ ldap_first_gid + (slurm_groups | map(attribute='name') | list).index(item.0.name) }}"
-      homeDirectory: "/home/{{ item.1 }}"
+      cn: "{{ item.1.name }}"
+      sn: "{{ item.1.name }}"
+      uidNumber: "{{ item.1.uid }}"
+      gidNumber: "{{ item.0.gid }}"
+      homeDirectory: "/home/{{ item.1.name }}"
       loginShell: /bin/bash
     server_uri: ldap://127.0.0.1
     bind_dn: "{{ ldap_root_dn }}"
     bind_pw: "{{ ldap_root_password }}"
   loop: "{{ slurm_groups | subelements('members') }}"
   loop_control:
-    index_var: openldap_user_index
-    label: "{{ item.1 }}"
+    label: "{{ item.1.name }}"

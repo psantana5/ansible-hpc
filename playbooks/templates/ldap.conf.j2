@@ -1,4 +1,5 @@
 # {{ ansible_managed }}
 URI ldap://{{ ldap_server }}/
 BASE {{ ldap_base_dn }}
+TLS_CACERT {{ ldap_tls_client_ca_path }}
 TLS_REQCERT {{ ldap_tls_reqcert }}

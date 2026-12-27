@@ -2,4 +2,4 @@
 enable_infiniband: false
 enable_nvidia: false
 # DOCA-OFED replaces MLNX_OFED, which has no packages for Rocky Linux after 9.6.
-doca_repo_url: https://linux.mellanox.com/public/repo/doca/latest-3.6-LTS/rhel9/x86_64
+doca_repo_url: "https://linux.mellanox.com/public/repo/doca/latest-3.6-LTS/rhel9/{{ 'arm64-sbsa' if ansible_facts['architecture'] == 'aarch64' else 'x86_64' }}"

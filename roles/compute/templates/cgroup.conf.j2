@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+{# Every setting below can be changed, and new ones added, with slurm_cgroup_options. #}
+{% set used = [] %}
+{% macro opt(key, value) %}{% set _ = used.append(key) %}{{ key }}={{ slurm_cgroup_options[key] if key in slurm_cgroup_options else value }}{% endmacro %}
+# Without this file Slurm's defaults leave cores and memory unconstrained:
+# a job can use more than it asked for.
+{{ opt('ConstrainCores', 'yes') }}
+{{ opt('ConstrainRAMSpace', 'yes') }}
+{{ opt('ConstrainSwapSpace', 'yes') }}
+{{ opt('AllowedSwapSpace', slurm_allowed_swap_space) }}
+{{ opt('ConstrainDevices', 'yes' if slurm_constrain_devices else 'no') }}
+
+{% for key, value in slurm_cgroup_options.items() if key not in used %}
+{{ key }}={{ value }}
+{% endfor %}

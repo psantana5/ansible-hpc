@@ -1,4 +1,12 @@
 ---
+galaxy_info:
+  author: Pau Santana
+  description: "Builds the HPL benchmark against OpenMPI and OpenBLAS, and can run it"
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: EL
+      versions: ["9"]
 # openblas-devel is in the CodeReady Builder repository, which the epel role enables.
 dependencies:
   - role: epel

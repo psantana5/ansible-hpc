@@ -1,0 +1,4 @@
+---
+# Full names, since Podman does not assume docker.io.
+prometheus_image: "docker.io/prom/prometheus:v{{ monitoring_prometheus_release }}"
+grafana_image: "docker.io/grafana/grafana:{{ monitoring_grafana_release }}"

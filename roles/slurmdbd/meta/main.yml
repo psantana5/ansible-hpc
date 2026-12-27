@@ -1,4 +1,12 @@
 ---
+galaxy_info:
+  author: Pau Santana
+  description: "Slurm accounting database (slurmdbd and MariaDB)"
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: EL
+      versions: ["9"]
 dependencies:
   - role: epel
   - role: slurm_common

@@ -1,0 +1,4 @@
+---
+slurm_exporter_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+slurm_exporter_go_dir: "/opt/{{ slurm_exporter_go_file.filename | regex_replace('\\.tar\\.gz$', '') }}"
+slurm_exporter_bin: "/opt/prometheus-slurm-exporter-{{ slurm_exporter_release }}/prometheus-slurm-exporter"

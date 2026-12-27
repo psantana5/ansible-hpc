@@ -1,22 +1,29 @@
 # {{ ansible_managed }}
-AuthType=auth/munge
-DbdHost={{ inventory_hostname }}
-DbdPort={{ slurmdbd_port }}
-SlurmUser=slurm
-DebugLevel=info
-LogFile=/var/log/slurm/slurmdbd.log
-PidFile=/var/run/slurmdbd.pid
+{# Every setting below can be changed, and new ones added, with slurmdbd_conf_options. #}
+{% set used = [] %}
+{% macro opt(key, value) %}{% set _ = used.append(key) %}{{ key }}={{ slurmdbd_conf_options[key] if key in slurmdbd_conf_options else value }}{% endmacro %}
+{{ opt('AuthType', 'auth/munge') }}
+{{ opt('DbdHost', inventory_hostname) }}
+{{ opt('DbdPort', slurmdbd_port) }}
+{{ opt('SlurmUser', 'slurm') }}
+{{ opt('DebugLevel', 'info') }}
+{{ opt('LogFile', '/var/log/slurm/slurmdbd.log') }}
+{{ opt('PidFile', '/var/run/slurmdbd.pid') }}
 
-StorageType=accounting_storage/mysql
-StorageHost=localhost
-StorageLoc={{ slurm_db_name }}
-StorageUser={{ slurm_db_user }}
-StoragePass={{ slurm_db_password }}
+{{ opt('StorageType', 'accounting_storage/mysql') }}
+{{ opt('StorageHost', 'localhost') }}
+{{ opt('StorageLoc', slurm_db_name) }}
+{{ opt('StorageUser', slurm_db_user) }}
+{{ opt('StoragePass', slurm_db_password) }}
 
-PurgeEventAfter=1month
-PurgeJobAfter=12month
-PurgeResvAfter=1month
-PurgeStepAfter=1month
-PurgeSuspendAfter=1month
-PurgeTXNAfter=12month
-PurgeUsageAfter=24month
+{{ opt('PurgeEventAfter', '1month') }}
+{{ opt('PurgeJobAfter', '12month') }}
+{{ opt('PurgeResvAfter', '1month') }}
+{{ opt('PurgeStepAfter', '1month') }}
+{{ opt('PurgeSuspendAfter', '1month') }}
+{{ opt('PurgeTXNAfter', '12month') }}
+{{ opt('PurgeUsageAfter', '24month') }}
+
+{% for key, value in slurmdbd_conf_options.items() if key not in used %}
+{{ key }}={{ value }}
+{% endfor %}

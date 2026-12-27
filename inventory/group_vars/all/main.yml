@@ -31,9 +31,10 @@ ldap_root_dn: "cn={{ ldap_root_user }},{{ ldap_base_dn }}"
 ldap_root_password: "{{ vault_ldap_root_password }}"
 ldap_server: "ldap01.{{ base_domain }}"
 ldap_server_ip: "{{ hostvars[groups['ldap_servers'][0]]['ansible_host'] }}"
-# The server certificate is self-signed, so clients do not verify it.
-# Use "demand" once you have a certificate from a real CA.
-ldap_tls_reqcert: "never"
+# The LDAP server has a CA of its own, and the clients verify the server with it.
+ldap_tls_reqcert: "demand"
+# Where the clients keep the CA certificate.
+ldap_tls_client_ca_path: /etc/openldap/certs/ldap-ca.crt
 
 # Slurm
 slurm_cluster_name: "hpc"
@@ -47,42 +48,49 @@ slurm_db_user: "slurm"
 slurm_db_password: "{{ vault_slurmdbd_db_password }}"
 mysql_root_password: "{{ vault_mysql_root_password }}"
 
-# One partition per research group. Every partition uses all compute nodes.
+# Memory for each CPU of a job that does not ask for any, in MB.
+slurm_def_mem_per_cpu: 1024
+# Any setting in slurm.conf, slurmdbd.conf or cgroup.conf can be changed or
+# added here, by its name in the file. For example:
+# slurm_conf_options: {SlurmctldDebug: debug, MaxJobCount: 50000}
+# slurmdbd_conf_options: {PurgeJobAfter: 24month}
+# slurm_cgroup_options: {AllowedRAMSpace: 95}
+slurm_conf_options: {}
+slurmdbd_conf_options: {}
+slurm_cgroup_options: {}
+
+# Accounts that may use every partition, also the ones of other groups.
+slurm_admin_accounts: []
+
+# Partitions open to every account. Each one may set nodes (default: all
+# compute nodes), max_time (default: INFINITE) and default: true for the one
+# jobs go to when they do not name a partition.
 slurm_partitions:
-  - cfes-cpu-hswl
-  - qprg-cpu-hswl
-  - pprg-cpu-hswl
-  - arg-cpu-hswl
-  - cmprg-cpu-hswl
-slurm_default_partition: cmprg-cpu-hswl
+  - name: batch
+    default: true
 
 # Slurm accounts. The LDAP users and groups are created from the same list.
-slurm_groups:
-  - name: "hpc-admins"
-    description: "Cluster administrators"
-    members: ["psantana", "jsmith", "rjohnson"]
-  - name: "cfes"
-    description: "Core Facility Earth Sciences"
-    members: ["mgarcia", "dwilliams", "lbrown", "tlee"]
-  - name: "quantum-physics"
-    description: "Quantum physics"
-    members: ["kfeynman", "sbohr", "hheisenberg", "ddirac"]
-  - name: "particle-physics"
-    description: "Particle physics"
-    members: ["ehiggs", "mplanck", "aeinstein", "cyang"]
-  - name: "astrophysics"
-    description: "Astrophysics"
-    members: ["shawking", "ntyson", "csagan", "jkaku"]
-  - name: "condensed-matter"
-    description: "Condensed matter physics"
-    members: ["landerson", "bcooper", "jbardeen", "rfeynman"]
+# A group with a partition also gets a partition of its own, on all compute
+# nodes, that only the group and slurm_admin_accounts may use.
+# Give every group a gid and every user a uid, and never reuse or change one:
+# they own the files in /home. The roles only add users and groups. Removing
+# one here does not remove it from LDAP or Slurm.
+slurm_groups: []
+# For example:
+# slurm_groups:
+#   - name: physics
+#     description: "Physics department"
+#     gid: 5001
+#     partition: physics
+#     members:
+#       - {name: alice, uid: 1001}
+#       - {name: bob, uid: 1002}
 
 # NFS
 nfs_server_host: "{{ hostvars[groups['nfs_servers'][0]]['ansible_host'] }}"
 
 # Monitoring
 grafana_admin_password: "{{ vault_grafana_admin_password }}"
-node_exporter_version: "1.6.1"
 slurm_exporter_port: 9092
 proxmox_exporter_port: 9200
 

@@ -16,11 +16,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install ansible-core ansible-lint yamllint
-      - run: ansible-galaxy collection install -r requirements.yml
+      # The ansible package comes from PyPI and has most collections, so only
+      # ansible.mysql needs Galaxy, with git as a fallback.
+      - run: pip install "ansible>=12,<13" ansible-lint yamllint
+      - run: scripts/install-collections.sh
       - run: cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
       - run: yamllint --strict .
       - run: ansible-lint
       - run: ansible-playbook --syntax-check site.yml playbooks/*.yml
       - run: python3 -m unittest discover tests
-      - run: shellcheck scripts/*.sh examples/*.sh
+      - run: shellcheck scripts/*.sh examples/*.sh tests/containers/run.sh
+
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "ansible>=12,<13"
+      - run: scripts/install-collections.sh
+      - run: tests/containers/run.sh
+        env:
+          LOG_DIR: ${{ runner.temp }}/logs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playbook-logs
+          path: ${{ runner.temp }}/logs

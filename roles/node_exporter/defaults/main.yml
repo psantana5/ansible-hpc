@@ -1,3 +1,9 @@
 ---
-node_exporter_version: "1.6.1"
+# "latest", or a version such as "1.13.1" to stay on it. The download is
+# checked against the checksums published with the release.
+node_exporter_version: latest
+node_exporter_port: 9100
 node_exporter_textfile_dir: /var/lib/node_exporter/textfile_collector
+# Networks that may scrape the exporter, for example the Prometheus server's.
+# Empty opens the port to everyone.
+node_exporter_allowed_networks: "{{ [cluster_network] if cluster_network is defined else [] }}"

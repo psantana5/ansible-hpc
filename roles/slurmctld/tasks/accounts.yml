@@ -31,10 +31,10 @@
       - -i
       - add
       - user
-      - "{{ item.1 }}"
+      - "{{ item.1.name }}"
       - "Account={{ item.0.name }}"
   loop: "{{ slurm_groups | subelements('members') }}"
   loop_control:
-    label: "{{ item.0.name }}/{{ item.1 }}"
-  when: (item.0.name ~ '|' ~ item.1) not in slurmctld_assocs.stdout_lines
+    label: "{{ item.0.name }}/{{ item.1.name }}"
+  when: (item.0.name ~ '|' ~ item.1.name) not in slurmctld_assocs.stdout_lines
   changed_when: true

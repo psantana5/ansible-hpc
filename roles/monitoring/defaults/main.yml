@@ -1,4 +1,9 @@
 ---
 monitoring_dir: /opt/monitoring
-prometheus_image: prom/prometheus:v2.53.4
-grafana_image: grafana/grafana:11.6.0
+# "latest", or a version such as "3.17.0" to stay on it.
+prometheus_version: latest
+grafana_version: latest
+prometheus_port: 9090
+grafana_port: 3000
+# How long Prometheus keeps its data.
+prometheus_retention: 15d

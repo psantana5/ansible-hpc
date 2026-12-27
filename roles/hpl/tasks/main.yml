@@ -24,9 +24,18 @@
     group: "{{ hpl_user }}"
     mode: "0755"
 
-- name: Download and unpack HPL
+- name: Download HPL
+  ansible.builtin.get_url:
+    url: "{{ hpl_url }}"
+    dest: "{{ hpl_dir }}/hpl-{{ hpl_version }}.tar.gz"
+    checksum: "sha256:{{ hpl_sha256 }}"
+    owner: "{{ hpl_user }}"
+    group: "{{ hpl_user }}"
+    mode: "0644"
+
+- name: Unpack HPL
   ansible.builtin.unarchive:
-    src: "{{ hpl_url }}"
+    src: "{{ hpl_dir }}/hpl-{{ hpl_version }}.tar.gz"
     dest: "{{ hpl_dir }}"
     remote_src: true
     owner: "{{ hpl_user }}"

@@ -32,7 +32,7 @@
       ./configure --prefix={{ ear_install_path }}
       --sysconfdir={{ ear_etc }} --localstatedir={{ ear_tmp }}
       MPICC=/usr/lib64/openmpi/bin/mpicc &&
-      make full MPI_CFLAGS=-I/usr/include/openmpi-x86_64 &&
+      make full MPI_CFLAGS=-I/usr/include/openmpi-{{ ansible_facts["architecture"] }} &&
       make install && make etc.install
     chdir: "{{ ear_src_dir }}"
     creates: "{{ ear_install_path }}/sbin/eard"

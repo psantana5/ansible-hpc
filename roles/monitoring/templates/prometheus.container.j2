@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prometheus
+
+[Container]
+ContainerName=prometheus
+Image={{ prometheus_image }}
+User=1000:1000
+Network=monitoring.network
+PublishPort={{ prometheus_port }}:9090
+Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time={{ prometheus_retention }}
+Volume={{ monitoring_dir }}/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,Z
+Volume={{ monitoring_dir }}/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro,Z
+Volume={{ monitoring_dir }}/prometheus/data:/prometheus:Z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

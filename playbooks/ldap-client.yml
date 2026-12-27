@@ -17,6 +17,20 @@
           - sssd
           - sssd-ldap
 
+    - name: Read the CA certificate from the LDAP server
+      ansible.builtin.slurp:
+        src: "{{ hostvars[groups['ldap_servers'][0]]['ldap_tls_ca_path'] | default('/etc/pki/tls/certs/ldap-ca.crt') }}"
+      delegate_to: "{{ groups['ldap_servers'][0] }}"
+      run_once: true
+      register: ldap_client_ca
+
+    - name: Install the CA certificate
+      ansible.builtin.copy:
+        content: "{{ ldap_client_ca.content | b64decode }}"
+        dest: "{{ ldap_tls_client_ca_path }}"
+        mode: "0644"
+      notify: Restart sssd
+
     - name: Configure the LDAP client
       ansible.builtin.template:
         src: ldap.conf.j2
@@ -50,12 +64,29 @@
     - name: Apply configuration changes now
       ansible.builtin.meta: flush_handlers
 
+    # slurmctld looks up the uid of each Slurm user when it starts, and keeps
+    # users it could not find as unknown until the next start. scontrol
+    # reconfigure is not enough. Restart it once the LDAP users can be found.
+    - name: Check if slurmctld is running
+      ansible.builtin.systemd_service:
+        name: slurmctld
+      register: ldap_client_slurmctld
+      when: inventory_hostname in groups['slurmctld'] | default([])
+
+    - name: Restart slurmctld so that it finds the LDAP users
+      ansible.builtin.systemd_service:
+        name: slurmctld
+        state: restarted
+      when:
+        - ldap_client_sssd_changed | default(false)
+        - ldap_client_slurmctld.status.ActiveState | default('') == 'active'
+
     # The nodes mount /home from here and cannot create directories in it.
     - name: Create home directories on the NFS server
       ansible.builtin.command:
         cmd: mkhomedir_helper {{ item }}
         creates: "/home/{{ item }}"
-      loop: "{{ slurm_groups | map(attribute='members') | flatten }}"
+      loop: "{{ slurm_groups | map(attribute='members') | flatten | map(attribute='name') }}"
       when: inventory_hostname in groups['nfs_servers']
 
   handlers:
@@ -63,3 +94,8 @@
       ansible.builtin.service:
         name: sssd
         state: restarted
+      notify: Note that SSSD changed
+
+    - name: Note that SSSD changed
+      ansible.builtin.set_fact:
+        ldap_client_sssd_changed: true

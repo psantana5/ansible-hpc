@@ -14,7 +14,7 @@ scrape_configs:
     static_configs:
       - targets:
 {% for host in groups['slurm'] %}
-          - "{{ hostvars[host]['ansible_host'] }}:9100"
+          - "{{ hostvars[host]['ansible_host'] }}:{{ hostvars[host]['node_exporter_port'] | default(9100) }}"
 {% endfor %}
 
   - job_name: slurm_exporter

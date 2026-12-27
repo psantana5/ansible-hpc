@@ -1,5 +1,5 @@
 ---
-# Checks a running cluster. Changes nothing, apart from one short test job.
+# Checks a running cluster. Changes nothing, apart from a few short test jobs.
 - name: Accounting database
   hosts: slurmdbd
   become: true
@@ -37,24 +37,84 @@
       changed_when: false
       failed_when: slurm_cluster_name not in verify_acct.stdout_lines
 
+    # The memory limit of the job's cgroup, read from inside the job.
+    - name: Check that a job without --mem gets the default memory, not the node
+      ansible.builtin.command:
+        argv:
+          - srun
+          - --immediate=60
+          - --time=1
+          - -n1
+          - bash
+          - -c
+          - >-
+            cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | sed 's|/step_.*||')/memory.max"
+      register: verify_defmem
+      changed_when: false
+      failed_when: verify_defmem.stdout != (slurm_def_mem_per_cpu * 1024 * 1024) | string
+
+    - name: Check that a job is stopped when it uses more memory than it asked for
+      ansible.builtin.command: >-
+        srun --immediate=60 --time=1 -n1 --mem=100M
+        python3 -c "a = bytearray(400 * 1024 * 1024); import time; time.sleep(3)"
+      register: verify_oom
+      changed_when: false
+      failed_when: verify_oom.rc == 0
+
+    - name: Check that a one-core job can only use one core
+      ansible.builtin.command: srun --immediate=60 --time=1 -n1 -c1 grep Cpus_allowed_list /proc/self/status
+      register: verify_cores
+      changed_when: false
+      failed_when: verify_cores.stdout.split()[-1] is search('[,-]')
+
+    - name: Check that a group may use its own partition
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ verify_groups[0].members[0].name }}", --,
+               sbatch, --test-only, --chdir=/tmp, -p, "{{ verify_groups[0].partition }}", --wrap, "true"]
+      changed_when: false
+      when: verify_groups | length > 0
+
+    - name: Check that a group may not use the partition of another
+      ansible.builtin.command:
+        argv: [runuser, -u, "{{ verify_groups[0].members[0].name }}", --,
+               sbatch, --test-only, --chdir=/tmp, -p, "{{ verify_groups[1].partition }}", --wrap, "true"]
+      register: verify_other
+      changed_when: false
+      failed_when: verify_other.rc == 0
+      when:
+        - verify_groups | length > 1
+        - verify_groups[0].name not in slurm_admin_accounts
+  vars:
+    # Groups with a partition and at least one member.
+    verify_groups: "{{ slurm_groups | selectattr('partition', 'defined') | selectattr('members') | list }}"
+
 - name: Users and shared directories
   hosts: compute:login
   become: true
   tasks:
     - name: Look up a user from LDAP
-      ansible.builtin.command: getent passwd {{ slurm_groups[0].members[0] }}
+      ansible.builtin.command: getent passwd {{ (slurm_groups | map(attribute='members') | flatten | first).name }}
       changed_when: false
+      when: slurm_groups | map(attribute='members') | flatten | length > 0
 
     - name: Check that scratch is mounted
       ansible.builtin.command: findmnt -t nfs,nfs4 /scratch
+      # The container test has no NFS server and skips this tag.
+      tags: nfs
       changed_when: false
 
 - name: Monitoring
   hosts: monitoring_servers
   tasks:
-    - name: Ask Prometheus for targets that are down
+    # Prometheus itself, node_exporter on every Slurm host, and slurm-exporter.
+    - name: Check that Prometheus reaches every exporter
       ansible.builtin.uri:
-        url: http://localhost:9090/api/v1/query?query=up==0
+        url: "http://localhost:{{ prometheus_port | default(9090) }}/api/v1/query?query=up"
         return_content: true
       register: verify_targets
-      failed_when: verify_targets.status != 200 or verify_targets.json.data.result | length > 0
+      vars:
+        verify_up: "{{ verify_targets.json.data.result | map(attribute='value') | map('last') | select('equalto', '1') | list }}"
+        verify_expected: "{{ 1 + groups['slurm'] | length + groups['slurmctld'] | length + groups['proxmox'] | default([]) | length }}"
+      until: verify_up | length == verify_expected | int
+      retries: 12
+      delay: 5

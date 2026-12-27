@@ -7,12 +7,33 @@
     group: slurm
     mode: "0755"
 
-- name: Read hardware facts from the compute nodes
+# Nodes can have their hardware in the inventory (slurm_sockets,
+# slurm_cores_per_socket, slurm_threads_per_core, slurm_real_memory). Facts are
+# only read from the others, so a node that is down does not block the controller
+# as long as its hardware is in the inventory.
+- name: Read hardware facts from compute nodes without hardware in the inventory
   ansible.builtin.setup:
     gather_subset: hardware
   delegate_to: "{{ item }}"
   delegate_facts: true
-  loop: "{{ groups['compute'] }}"
+  loop: "{{ slurmctld_nodes_without_hardware }}"
+  ignore_unreachable: true
+  register: slurmctld_hardware_facts
+
+- name: Stop if a node has no known hardware
+  ansible.builtin.assert:
+    that: slurmctld_unknown | length == 0
+    fail_msg: >-
+      Could not read the hardware of {{ slurmctld_unknown | join(', ') }}. Start the node, or set
+      slurm_sockets, slurm_cores_per_socket, slurm_threads_per_core and slurm_real_memory for it
+      in the inventory.
+    quiet: true
+  vars:
+    slurmctld_unknown: "{{ slurmctld_nodes_without_hardware | reject('in', slurmctld_nodes_with_facts) | list }}"
+    slurmctld_nodes_with_facts: >-
+      {{ slurmctld_nodes_without_hardware | select('in', hostvars) | list
+         | map('extract', hostvars) | selectattr('ansible_processor_count', 'defined')
+         | map(attribute='inventory_hostname') | list }}
 
 - name: Configure Slurm
   ansible.builtin.template:

@@ -1,57 +1,68 @@
 # {{ ansible_managed }}
-ClusterName={{ slurm_cluster_name }}
-SlurmctldHost={{ inventory_hostname }}
-SlurmUser=slurm
-SlurmdUser=root
-AuthType=auth/munge
+{# Every setting below can be changed, and new ones added, with slurm_conf_options. #}
+{% set used = [] %}
+{% macro opt(key, value) %}{% set _ = used.append(key) %}{{ key }}={{ slurm_conf_options[key] if key in slurm_conf_options else value }}{% endmacro %}
+{{ opt('ClusterName', slurm_cluster_name) }}
+{{ opt('SlurmctldHost', inventory_hostname) }}
+{{ opt('SlurmUser', 'slurm') }}
+{{ opt('SlurmdUser', 'root') }}
+{{ opt('AuthType', 'auth/munge') }}
 
-SlurmctldPort={{ slurmctld_port }}
-SlurmdPort={{ slurmd_port }}
-SlurmctldPidFile=/var/run/slurmctld.pid
-SlurmdPidFile=/var/run/slurmd.pid
-StateSaveLocation=/var/spool/slurm/ctld
-SlurmdSpoolDir=/var/spool/slurmd
+{{ opt('SlurmctldPort', slurmctld_port) }}
+{{ opt('SlurmdPort', slurmd_port) }}
+{{ opt('SlurmctldPidFile', '/var/run/slurmctld.pid') }}
+{{ opt('SlurmdPidFile', '/var/run/slurmd.pid') }}
+{{ opt('StateSaveLocation', '/var/spool/slurm/ctld') }}
+{{ opt('SlurmdSpoolDir', '/var/spool/slurmd') }}
 
-ProctrackType=proctrack/cgroup
-TaskPlugin=task/affinity,task/cgroup
-ReturnToService=1
+{{ opt('ProctrackType', 'proctrack/cgroup') }}
+{{ opt('TaskPlugin', 'task/affinity,task/cgroup') }}
+{{ opt('ReturnToService', '1') }}
 
 # Scheduling
-SchedulerType=sched/backfill
-SelectType=select/cons_tres
-EnforcePartLimits=YES
-MaxJobCount=10000
+{{ opt('SchedulerType', 'sched/backfill') }}
+{{ opt('SelectType', 'select/cons_tres') }}
+{{ opt('SelectTypeParameters', 'CR_Core_Memory') }}
+# Without this, a job that does not ask for memory gets the whole node.
+{{ opt('DefMemPerCPU', slurm_def_mem_per_cpu) }}
+{{ opt('EnforcePartLimits', 'YES') }}
+{{ opt('MaxJobCount', '10000') }}
 
 # Timers
-SlurmctldTimeout=120
-SlurmdTimeout=300
-KillWait=30
-MinJobAge=300
+{{ opt('SlurmctldTimeout', '120') }}
+{{ opt('SlurmdTimeout', '300') }}
+{{ opt('KillWait', '30') }}
+{{ opt('MinJobAge', '300') }}
 
 # Accounting and logs
-AccountingStorageType=accounting_storage/slurmdbd
-AccountingStorageHost={{ groups['slurmdbd'][0] }}
-AccountingStoragePort={{ slurmdbd_port }}
-JobAcctGatherType=jobacct_gather/linux
-JobAcctGatherFrequency=30
-JobCompType=jobcomp/filetxt
-JobCompLoc=/var/log/slurm/job_completions
-SlurmctldDebug=info
-SlurmctldLogFile=/var/log/slurm/slurmctld.log
-SlurmdDebug=info
-SlurmdLogFile=/var/log/slurm/slurmd.log
+{{ opt('AccountingStorageType', 'accounting_storage/slurmdbd') }}
+{{ opt('AccountingStorageHost', groups['slurmdbd'][0]) }}
+{{ opt('AccountingStoragePort', slurmdbd_port) }}
+# Only users with an account in Slurm can run jobs, and partition and QOS limits apply.
+{{ opt('AccountingStorageEnforce', 'associations,limits,qos') }}
+{{ opt('JobAcctGatherType', 'jobacct_gather/linux') }}
+{{ opt('JobAcctGatherFrequency', '30') }}
+{{ opt('JobCompType', 'jobcomp/filetxt') }}
+{{ opt('JobCompLoc', '/var/log/slurm/job_completions') }}
+{{ opt('SlurmctldDebug', 'info') }}
+{{ opt('SlurmctldLogFile', '/var/log/slurm/slurmctld.log') }}
+{{ opt('SlurmdDebug', 'info') }}
+{{ opt('SlurmdLogFile', '/var/log/slurm/slurmd.log') }}
+
+{% for key, value in slurm_conf_options.items() if key not in used %}
+{{ key }}={{ value }}
+{% endfor %}
 
 # Nodes
 {% for node in groups['compute'] %}
 {% set hw = hostvars[node] %}
-NodeName={{ node }} NodeAddr={{ hw['ansible_host'] }} Sockets={{ hw['ansible_processor_count'] }} CoresPerSocket={{ hw['ansible_processor_cores'] }} ThreadsPerCore={{ hw['ansible_processor_threads_per_core'] }} RealMemory={{ hw['ansible_memtotal_mb'] }} State=UNKNOWN
+NodeName={{ node }} NodeAddr={{ hw['ansible_host'] }} Sockets={{ hw['slurm_sockets'] | default(hw['ansible_processor_count']) }} CoresPerSocket={{ hw['slurm_cores_per_socket'] | default(hw['ansible_processor_cores']) }} ThreadsPerCore={{ hw['slurm_threads_per_core'] | default(hw['ansible_processor_threads_per_core']) }} RealMemory={{ hw['slurm_real_memory'] | default(hw['ansible_memtotal_mb']) }} State=UNKNOWN
 {% endfor %}
 
 # Partitions
-{% for partition in slurm_partitions %}
-PartitionName={{ partition }} Nodes={{ groups['compute'] | join(',') }} Default={{ 'YES' if partition == slurm_default_partition else 'NO' }} MaxTime=INFINITE State=UP
+{% for part in slurm_partitions %}
+PartitionName={{ part.name }} Nodes={{ part.nodes | default(groups['compute']) | join(',') }} Default={{ 'YES' if part.default | default(false) else 'NO' }} MaxTime={{ part.max_time | default('INFINITE') }} State=UP
 {% endfor %}
-PartitionName=highmem Nodes={{ groups['compute'][0] }} MaxTime=INFINITE State=UP
-{% if groups['compute'] | length > 1 %}
-PartitionName=highcpu Nodes={{ groups['compute'][1:] | join(',') }} MaxTime=INFINITE State=UP
-{% endif %}
+{% for group in slurm_groups | selectattr('partition', 'defined') %}
+PartitionName={{ group.partition }} Nodes={{ groups['compute'] | join(',') }} Default=NO AllowAccounts={{ ([group.name] + slurm_admin_accounts) | unique | join(',') }} MaxTime=INFINITE State=UP
+{% endfor %}

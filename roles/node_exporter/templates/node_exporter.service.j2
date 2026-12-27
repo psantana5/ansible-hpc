@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
-ExecStart=/opt/node_exporter-{{ node_exporter_version }}.linux-amd64/node_exporter --collector.textfile.directory={{ node_exporter_textfile_dir }}
+ExecStart=/opt/{{ node_exporter_name }}/node_exporter --collector.textfile.directory={{ node_exporter_textfile_dir }} --web.listen-address=:{{ node_exporter_port }}
 Restart=always
 
 [Install]

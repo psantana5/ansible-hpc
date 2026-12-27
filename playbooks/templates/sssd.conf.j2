@@ -10,5 +10,6 @@ chpass_provider = ldap
 ldap_uri = ldap://{{ ldap_server }}/
 ldap_search_base = {{ ldap_base_dn }}
 ldap_id_use_start_tls = true
+ldap_tls_cacert = {{ ldap_tls_client_ca_path }}
 ldap_tls_reqcert = {{ ldap_tls_reqcert }}
 cache_credentials = true

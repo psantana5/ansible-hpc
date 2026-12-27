@@ -25,6 +25,21 @@
     # the old directory away first.
     update: false
 
+- name: Clone the Spack packages
+  ansible.builtin.git:
+    repo: "{{ spack_packages_git_repo }}"
+    dest: "{{ spack_packages_dir }}"
+    version: "{{ spack_packages_branch }}"
+    depth: 1
+    # Updating the packages changes what new builds get, so only do it on purpose.
+    update: false
+
+- name: Use the shared package repository
+  ansible.builtin.template:
+    src: repos.yaml.j2
+    dest: "{{ spack_install_dir }}/etc/spack/repos.yaml"
+    mode: "0644"
+
 - name: Configure Spack
   ansible.builtin.copy:
     src: "{{ item }}"

@@ -1,4 +1,9 @@
 ---
 spack_git_repo: "https://github.com/spack/spack.git"
-spack_version: "v0.23.1"
+spack_version: "v1.2.3"
+# Since Spack 1.0 the packages live in a repository of their own. The role
+# clones it once into the Spack directory, so that users share it instead of
+# each one cloning 100 MB into ~/.spack.
+spack_packages_git_repo: "https://github.com/spack/spack-packages.git"
+spack_packages_branch: "releases/v2026.06"
 spack_install_dir: /opt/spack

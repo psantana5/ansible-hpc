@@ -4,8 +4,20 @@
     name: slurm_common
     tasks_from: slurm_conf
 
+- name: Limit jobs to the cores and memory they asked for
+  ansible.builtin.template:
+    src: cgroup.conf.j2
+    dest: /etc/slurm/cgroup.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart slurmd
+
 - name: Start slurmd
   ansible.builtin.service:
     name: slurmd
     state: started
     enabled: true
+
+- name: Apply a pending restart
+  ansible.builtin.meta: flush_handlers

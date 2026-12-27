@@ -1,4 +1,5 @@
 ---
+# Foreman only publishes x86_64 packages.
 foreman_repo_url: "https://yum.theforeman.org/releases/{{ foreman_version }}/el{{ ansible_distribution_major_version }}/x86_64/foreman-release.rpm"
 foreman_puppet_certname: "{{ inventory_hostname }}.{{ base_domain }}"
 foreman_ports:

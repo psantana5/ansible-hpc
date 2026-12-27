@@ -2,11 +2,7 @@
 
 Ansible roles that set up a small Slurm cluster on Rocky Linux 9: controller, accounting database, compute and login nodes, shared storage, LDAP users and monitoring. I built it to learn how the parts of an HPC cluster fit together, on virtual machines in Proxmox.
 
-It is a lab project. See [what has been tested](#what-has-been-tested) before you rely on any of it.
-
-## Supported systems
-
-**Rocky Linux 9 only.** Rocky Linux 8 is not supported: `site.yml` was tried there once, with ansible-core 2.16, and failed while creating the `slurm` group.
+It is a lab project. See [what has been tested](#what-has-been-tested) before you rely on any of it. Only Rocky Linux 9 is supported.
 
 ## What it sets up
 
@@ -14,93 +10,76 @@ It is a lab project. See [what has been tested](#what-has-been-tested) before yo
 
 | Playbook | Result |
 | --- | --- |
-| `dns.yml` | BIND with forward and reverse zones made from the inventory |
-| `nfs-server.yml` | `/home`, `/apps` and `/scratch` over NFSv4 |
-| `openldap.yml`, `ldap-client.yml` | OpenLDAP with TLS, logins through SSSD |
-| `autofs-client.yml` | Mounts `/home`, `/apps` and `/scratch` on compute and login nodes |
-| `slurmdbd.yml` | MariaDB and slurmdbd |
-| `slurmctld.yml` | Slurm controller, accounts and users |
-| `compute.yml`, `login.yml` | slurmd on the compute nodes, client tools and compilers on the login node |
-| `monitoring.yml` | node_exporter, a Slurm exporter, Prometheus and Grafana with dashboards |
-| `reporting.yml` | Daily, weekly and monthly usage reports by email |
+| `dns.yml` | BIND with zones made from the inventory |
+| `nfs-server.yml`, `autofs-client.yml` | `/home`, `/apps` and `/scratch` over NFSv4, mounted on the nodes |
+| `openldap.yml`, `ldap-client.yml` | OpenLDAP with its own CA, logins through SSSD |
+| `slurmdbd.yml`, `slurmctld.yml` | Accounting database and controller, with accounts and partitions |
+| `compute.yml`, `login.yml` | slurmd with cgroup limits, and a login node with compilers |
+| `monitoring.yml` | node_exporter, slurm-exporter, and Prometheus and Grafana in Podman |
+| `reporting.yml` | Usage reports by email |
 
-The rest of `playbooks/` is optional and you run it separately:
-
-| Playbook | Result |
-| --- | --- |
-| `spack.yml` | Spack on the NFS server, mounted on the nodes |
-| `backups.yml` | Nightly copies of `/home`, configuration, the Slurm database and LDAP |
-| `hpl.yml` | Builds HPL and runs it on each compute node |
-| `slurm-power-monitoring.yml` | Power per node and per job, measured with RAPL where the CPU has it |
-| `proxmox-monitoring.yml` | Estimated power per virtual machine |
-| `ear.yml` | Energy Aware Runtime |
-| `hardware-drivers.yml` | NVIDIA and InfiniBand drivers |
-| `foreman.yml` | Foreman, with Puppet agents on the other hosts |
+Optional, run separately: `spack.yml`, `backups.yml`, `hpl.yml`, `slurm-power-monitoring.yml` (power per job from RAPL), `proxmox-monitoring.yml`, `ear.yml`, `hardware-drivers.yml` (NVIDIA, InfiniBand) and `foreman.yml`.
 
 ## Usage
 
-You need ansible-core 2.19 or later and root access over SSH on your hosts, which must run Rocky Linux 9.
+You need ansible-core 2.19 and root over SSH on the hosts.
 
 ```bash
 git clone https://github.com/psantana5/ansible-hpc.git
 cd ansible-hpc
-ansible-galaxy collection install -r requirements.yml
-
+scripts/install-collections.sh
 cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
-# set your own passwords in vault.yml, then:
+# set your passwords in vault.yml, then:
 ansible-vault encrypt inventory/group_vars/all/vault.yml
 ```
 
-Put your hosts in `inventory/hosts` and go through `inventory/group_vars/all/main.yml`. Then:
+Put your hosts in `inventory/hosts`, go through `inventory/group_vars/all/main.yml`, and run:
 
 ```bash
 ansible-playbook site.yml --ask-vault-pass
 ansible-playbook playbooks/verify.yml --ask-vault-pass
 ```
 
-`verify.yml` runs a job on every compute node, looks up an LDAP user and asks Prometheus if anything is down.
+`verify.yml` runs jobs on the compute nodes and checks that they are held to the memory and cores they asked for, that groups can only use their own partitions, that LDAP users resolve and that Prometheus reaches every exporter.
 
-To run one part again, use its playbook or a tag: `ansible-playbook site.yml --tags compute`.
+Users and groups come from `slurm_groups`, which is empty to start with. `main.yml` has an example. Give every group a `gid` and every user a `uid`, and never change them: they own the files in `/home`. A group with a `partition` gets one that only it and `slurm_admin_accounts` may use. The partitions in `slurm_partitions` are open to all.
 
-`examples/` has job scripts to try, and `scripts/simulate-users.sh` submits random jobs so that the reports and dashboards have data. If something breaks, see [docs/troubleshooting.md](docs/troubleshooting.md).
+Any line in `slurm.conf`, `slurmdbd.conf` or `cgroup.conf` can be changed with `slurm_conf_options`, `slurmdbd_conf_options` and `slurm_cgroup_options`. node_exporter, slurm-exporter, Go, Prometheus and Grafana follow the latest release unless you set a version, such as `node_exporter_version: "1.13.1"`.
+
+`examples/` has job scripts. If something breaks, see [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Upgrading from earlier versions
+
+- `slurm_groups` now needs a `gid` per group and `{name, uid}` per member. Earlier versions numbered them by position in the list, from 1001 and 5001. Give everyone the number they already have. `openldap.yml` stops and lists the differences if LDAP has other numbers.
+- `slurm_partitions` is now a list of open partitions, and the `highmem` and `highcpu` partitions are gone.
+- A job without `--mem` gets 1 GB per CPU (`slurm_def_mem_per_cpu`) instead of the whole node.
+- LDAP gets a CA that signs a new server certificate, and the clients check it. Run `openldap.yml` before `ldap-client.yml`.
+- Prometheus and Grafana move from Docker to Podman. The role stops the Docker containers and keeps the data.
+- Spack is 1.2. An existing Spack is left alone until you move its directory away, and packages built with 0.23 have to be built again.
 
 ## What has been tested
 
-CI checks syntax, lint and the Python scripts. It does not install anything.
+CI runs lint, the Python tests and `tests/containers/run.sh`. That script starts five Rocky Linux 9 containers, runs the LDAP, Slurm and monitoring playbooks and `verify.yml`, and checks that a second run changes nothing. It runs the same on your machine with Docker.
 
-In December 2026 these were run on five Rocky Linux 9 virtual machines:
+In December 2026 the earlier version also ran on five virtual machines: `site.yml` with SELinux enforcing and LDAP logins over NFS homes, restores from `backups.yml` (see [docs/restore.md](docs/restore.md)), `hpl.yml`, `spack.yml`, `ear.yml` and InfiniBand drivers on a node without a card.
 
-- `site.yml` and `verify.yml`. A second run of `site.yml` changed nothing. LDAP users could log in with a password and run jobs on two nodes, with the real cgroup plugins and their home directory on NFS. SELinux was enforcing.
-- `backups.yml`, including the rotation of `/home`. On three machines, `/home`, the configuration, LDAP and the Slurm database were deleted and [restored](docs/restore.md). Restoring to a new server was not tried.
-- `hpl.yml` on one node, with a small problem size.
-- `spack.yml`. One small package, `pigz`, was built on the NFS server and used in a Slurm job.
-- `ear.yml`. It builds, and jobs end up in the EAR database. Virtual machines have no power meter, so every energy value was zero.
-- `slurm-power-monitoring.yml` on one node, for the same reason with estimated values only.
-- `hardware-drivers.yml` with `enable_infiniband`, on one node without an InfiniBand card. The DOCA modules load after a reboot, and `dnf update` rebuilds them for a new kernel.
-- In December 2026, also in Rocky Linux 9.9 containers with systemd and ansible-core 2.19: `slurmdbd.yml`, `slurmctld.yml`, `compute.yml`, `monitoring.yml` and `slurm-power-monitoring.yml` on three containers, with a job running. slurm-exporter showed the allocated CPUs, and the job got its own power line with CPU power from RAPL. The third run changed nothing. The `spack`, `hpl` and `slurm_power_monitoring` roles were also run alone, without the inventory's variables.
-
-Not tested:
-
-- `foreman.yml` and `proxmox-monitoring.yml`
-- `hardware-drivers.yml` with `enable_nvidia`, and InfiniBand traffic on real cards
-- `ear.yml` and `slurm-power-monitoring.yml` on real hardware
+Not tested: `foreman.yml`, `proxmox-monitoring.yml`, the NVIDIA drivers, InfiniBand traffic, energy values on real hardware, `ear.yml` since its password moved to stdin, and ARM.
 
 ## Good to know
 
-- The names in the inventory become the hostnames of the Slurm nodes.
-- `/home` on the nodes is mounted from the NFS server and hides what was there. That is why Ansible should connect as root.
+- The inventory names become the hostnames of the Slurm nodes.
+- `/home` on the nodes is mounted over NFS and hides what was there, so Ansible should connect as root.
+- Slurm comes from EPEL, which has 22.05. SchedMD no longer fixes security bugs in it.
+- `slurmctld.yml` reads the hardware of each compute node. To run it while a node is down, set `slurm_sockets`, `slurm_cores_per_socket`, `slurm_threads_per_core` and `slurm_real_memory` for that node.
 - The Slurm nodes accept all traffic from `cluster_network`, because `srun` and MPI use random ports.
-- Slurm comes from EPEL, which has 22.05 for Rocky Linux 9.
-- MariaDB may use up to 1 GB of memory for its cache. On a small database server, set `mariadb_buffer_pool_size` lower. The tests used `128M`.
-- DOCA-OFED replaces the kernel's RDMA core. Rocky's own RDMA modules for ConnectX-3 (`mlx4_ib`) and Broadcom (`bnxt_re`) do not load after that, so only set `enable_infiniband` on nodes with ConnectX-4 or newer.
-- The first `spack load` of each user reads every package file over NFS. It took two minutes and about 1 GB of memory in the test, and later loads took four seconds. Programs also run by their full path, without `spack load`.
-- `eacct` only works on the database host, because MariaDB listens on localhost. Set `EAR_ETC=/etc` first.
-- LDAP uses a self-signed certificate that clients do not verify. Change `ldap_tls_reqcert` when you have a real one.
-- LDAP users are created without a password. Set one with `ldappasswd`.
-- `/scratch` and `/apps/spack` are exported with `no_root_squash`, so root on any node is root there.
-- Prometheus and slurm-exporter have no login. Keep the cluster network closed to others.
-- Run alone, the `hpl` role only builds HPL. Set `hpl_run_benchmark: true` to run it, as `playbooks/hpl.yml` does. A run uses every core and, by default, 80% of the memory (`hpl_memory_fraction`).
-- `slurm_exporter` stops with an error if Slurm is not installed on the host. The exporter, node_exporter and the power collector are checked after they start, so a service that exits straight away fails the run.
+- The exporters only accept connections from `cluster_network`. Prometheus and Grafana are open to all, and Prometheus has no login.
+- `/scratch` and `/apps/spack` are exported with `no_root_squash`.
+- LDAP users have no password until you set one with `ldappasswd`.
+- The backups do not copy the LDAP CA key. On a new server, `openldap.yml` makes a new CA and `ldap-client.yml` hands it out.
+- MariaDB may use 1 GB for its cache. Lower `mariadb_buffer_pool_size` on a small server.
+- DOCA-OFED stops ConnectX-3 and Broadcom RDMA from working, so only set `enable_infiniband` on ConnectX-4 or newer.
+- The first `spack load` of each user took two minutes and 1 GB of memory over NFS in the test. Later loads took four seconds.
+- `eacct` only works on the database host, with `EAR_ETC=/etc`.
 
 ## License
 

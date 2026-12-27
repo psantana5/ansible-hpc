@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 User=slurm
-ExecStart=/usr/local/bin/prometheus-slurm-exporter -slurm.cli-fallback -web.listen-address=:{{ slurm_exporter_port }}
+ExecStart={{ slurm_exporter_bin }} -slurm.cli-fallback -web.listen-address=:{{ slurm_exporter_port }}
 Restart=always
 RestartSec=10
 

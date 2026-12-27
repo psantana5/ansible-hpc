@@ -1,6 +1,6 @@
 # Troubleshooting
 
-`ansible-playbook playbooks/verify.yml` checks the whole cluster and stops at the first thing that is broken.
+Start with `ansible-playbook playbooks/verify.yml`. It stops at the first thing that is broken.
 
 ## Slurm
 
@@ -35,17 +35,21 @@ munge -n | ssh nodo01 unmunge
 **`getent passwd <user>` returns nothing.** Go from the server outwards:
 
 ```bash
-ldapsearch -x -H ldap://localhost -b dc=hpc,dc=example uid=psantana   # on the LDAP server
-ldapsearch -x -ZZ -H ldap://ldap01.hpc.example -b dc=hpc,dc=example uid=psantana   # on a client
+ldapsearch -x -H ldap://localhost -b dc=hpc,dc=example uid=<user>          # on the LDAP server
+ldapsearch -x -ZZ -H ldap://ldap01.hpc.example -b dc=hpc,dc=example uid=<user>   # on a client
 sss_cache -E && systemctl restart sssd
 ```
 
-If the first works and the second fails, look at DNS, the firewall and the certificate.
+If the first works and the second fails, look at DNS and the firewall, and check the certificate against the CA:
+
+```bash
+echo | openssl s_client -starttls ldap -connect ldap01.hpc.example:389 -CAfile /etc/openldap/certs/ldap-ca.crt | grep 'Verify return'
+```
 
 **The user exists but cannot log in.** New users have no password. Set one on the LDAP server:
 
 ```bash
-ldappasswd -x -ZZ -H ldap://ldap01.hpc.example -D cn=admin,dc=hpc,dc=example -W -S uid=psantana,ou=People,dc=hpc,dc=example
+ldappasswd -x -ZZ -H ldap://ldap01.hpc.example -D cn=admin,dc=hpc,dc=example -W -S uid=<user>,ou=People,dc=hpc,dc=example
 ```
 
 ## NFS
@@ -53,7 +57,7 @@ ldappasswd -x -ZZ -H ldap://ldap01.hpc.example -D cn=admin,dc=hpc,dc=example -W 
 **A mount hangs or fails.** On the client, `showmount -e` does not work because the server only speaks NFSv4. Try the mount by hand instead:
 
 ```bash
-mount -v -t nfs4 192.168.1.142:/scratch /mnt
+mount -v -t nfs4 <nfs server>:/scratch /mnt
 ```
 
 On the server, `exportfs -v` shows what is shared and with whom.
@@ -62,11 +66,11 @@ On the server, `exportfs -v` shows what is shared and with whom.
 
 ## Monitoring
 
-**A dashboard is empty.** Open `http://<monitoring host>:9090/targets`. If the target is down, test the exporter from the monitoring host:
+**A dashboard is empty.** Open `http://<monitoring host>:9090/targets`. If a target is down, test the exporter from the monitoring host. The exporters only answer hosts in `cluster_network`.
 
 ```bash
-curl http://192.168.1.140:9100/metrics | head    # node_exporter
-curl http://192.168.1.137:9092/metrics | head    # slurm-exporter
+curl http://<node>:9100/metrics | head          # node_exporter
+curl http://<controller>:9092/metrics | head    # slurm-exporter
 ```
 
-The containers log to `docker logs prometheus` and `docker logs grafana`.
+Prometheus and Grafana run as the systemd services `prometheus` and `grafana`. Their logs are in `journalctl -u prometheus` and `journalctl -u grafana`.

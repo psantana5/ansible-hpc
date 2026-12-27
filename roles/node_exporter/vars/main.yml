@@ -1,0 +1,4 @@
+---
+node_exporter_arch: "{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_facts['architecture']] }}"
+node_exporter_url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_release }}"
+node_exporter_name: "node_exporter-{{ node_exporter_release }}.linux-{{ node_exporter_arch }}"

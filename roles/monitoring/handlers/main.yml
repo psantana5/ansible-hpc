@@ -1,6 +1,9 @@
 ---
 - name: Restart monitoring containers
-  ansible.builtin.command:
-    cmd: docker compose restart
-    chdir: "{{ monitoring_dir }}"
-  changed_when: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: restarted
+    daemon_reload: true
+  loop:
+    - prometheus
+    - grafana

@@ -1,0 +1,7 @@
+---
+# Extra swap a job may use, in percent of the memory it asked for.
+slurm_allowed_swap_space: 0
+# Hide GPUs and other devices a job did not ask for. Needs gres.conf for GPUs.
+slurm_constrain_devices: true
+# Settings in cgroup.conf to change or add.
+slurm_cgroup_options: {}

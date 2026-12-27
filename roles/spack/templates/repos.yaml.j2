@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+repos:
+  builtin:
+    git: {{ spack_packages_git_repo }}
+    branch: {{ spack_packages_branch }}
+    destination: {{ spack_packages_dir }}

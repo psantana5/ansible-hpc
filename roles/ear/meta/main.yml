@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Pau Santana
+  description: "Builds and configures EAR, the energy-aware runtime for Slurm"
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: EL
+      versions: ["9"]
+dependencies: []

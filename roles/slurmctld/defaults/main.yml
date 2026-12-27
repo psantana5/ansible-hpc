@@ -1,0 +1,11 @@
+---
+# Memory for each CPU of a job that does not ask for any, in MB.
+slurm_def_mem_per_cpu: 1024
+# Accounts that may use every group partition.
+slurm_admin_accounts: []
+slurm_partitions:
+  - name: batch
+    default: true
+slurm_groups: []
+# Settings in slurm.conf to change or add, such as {SlurmctldDebug: debug}.
+slurm_conf_options: {}

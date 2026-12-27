@@ -27,26 +27,89 @@
   ansible.builtin.package:
     name: tar
 
-- name: Install Go
+# GitHub redirects /releases/latest to the newest release. Unlike the API, it
+# has no limit of 60 calls an hour.
+- name: Find the latest slurm-exporter release
+  ansible.builtin.uri:
+    url: https://github.com/rivosinc/prometheus-slurm-exporter/releases/latest
+    method: HEAD
+    follow_redirects: none
+    status_code: 302
+  register: slurm_exporter_latest
+  delegate_to: localhost
+  become: false
+  run_once: true
+  when: slurm_exporter_version == 'latest'
+
+# Every Go release with its files and their checksums.
+- name: Read the list of Go releases
+  ansible.builtin.uri:
+    url: https://go.dev/dl/?mode=json&include=all
+  register: slurm_exporter_go_releases
+  delegate_to: localhost
+  become: false
+  run_once: true
+
+- name: Choose the versions
+  ansible.builtin.set_fact:
+    slurm_exporter_release: >-
+      {{ slurm_exporter_latest.location | regex_replace('^.*/tag/', '')
+         if slurm_exporter_version == 'latest' else slurm_exporter_version }}
+    # The list is newest first.
+    slurm_exporter_go_release: >-
+      {{ [slurm_exporter_go_releases.json | selectattr('stable') | first]
+         if slurm_exporter_go_version == 'latest'
+         else slurm_exporter_go_releases.json | selectattr('version', 'equalto', 'go' ~ slurm_exporter_go_version) | list }}
+
+- name: Stop if that Go version does not exist
+  ansible.builtin.assert:
+    that: slurm_exporter_go_release | length == 1
+    fail_msg: "go.dev has no stable Go {{ slurm_exporter_go_version }}."
+    quiet: true
+
+- name: Choose the Go download
+  ansible.builtin.set_fact:
+    slurm_exporter_go_file: >-
+      {{ slurm_exporter_go_release[0].files
+         | selectattr('os', 'equalto', 'linux')
+         | selectattr('arch', 'equalto', slurm_exporter_arch)
+         | selectattr('kind', 'equalto', 'archive') | first }}
+
+- name: Download Go
+  ansible.builtin.get_url:
+    url: "https://go.dev/dl/{{ slurm_exporter_go_file.filename }}"
+    dest: "/var/cache/{{ slurm_exporter_go_file.filename }}"
+    checksum: "sha256:{{ slurm_exporter_go_file.sha256 }}"
+    mode: "0644"
+
+# One directory per version, so that a new version does not unpack over the old one.
+- name: Create the Go directory
+  ansible.builtin.file:
+    path: "{{ slurm_exporter_go_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Unpack Go
   ansible.builtin.unarchive:
-    src: "https://go.dev/dl/go{{ slurm_exporter_go_version }}.linux-amd64.tar.gz"
-    dest: /usr/local
+    src: "/var/cache/{{ slurm_exporter_go_file.filename }}"
+    dest: "{{ slurm_exporter_go_dir }}"
     remote_src: true
-    creates: /usr/local/go/bin/go
+    extra_opts: [--strip-components=1]
+    creates: "{{ slurm_exporter_go_dir }}/bin/go"
 
 - name: Build prometheus-slurm-exporter
   ansible.builtin.command:
-    cmd: /usr/local/go/bin/go install github.com/rivosinc/prometheus-slurm-exporter@{{ slurm_exporter_version }}
-    creates: /usr/local/bin/prometheus-slurm-exporter
+    cmd: "{{ slurm_exporter_go_dir }}/bin/go install github.com/rivosinc/prometheus-slurm-exporter@{{ slurm_exporter_release }}"
+    creates: "{{ slurm_exporter_bin }}"
   environment:
-    GOBIN: /usr/local/bin
+    GOBIN: "{{ slurm_exporter_bin | dirname }}"
     GOPATH: /var/cache/go
     GOCACHE: /var/cache/go-build
 
 # go install moves the file from /tmp, and it keeps a label that systemd may not run.
 - name: Set the SELinux type of the exporter
   ansible.builtin.file:
-    path: /usr/local/bin/prometheus-slurm-exporter
+    path: "{{ slurm_exporter_bin }}"
     mode: "0755"
     setype: bin_t
   notify: Restart slurm-exporter
@@ -77,9 +140,19 @@
   retries: 15
   delay: 2
 
-- name: Open the slurm-exporter port
+# Only slurm_exporter_allowed_networks may reach the port. With none, it is open to all.
+- name: Allow the slurm-exporter port from the cluster network
+  ansible.posix.firewalld:
+    rich_rule: "rule family=ipv4 source address={{ item }} port port={{ slurm_exporter_port }} protocol=tcp accept"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ slurm_exporter_allowed_networks }}"
+
+- name: Open the slurm-exporter port to all, or close it
   ansible.posix.firewalld:
     port: "{{ slurm_exporter_port }}/tcp"
     permanent: true
     immediate: true
-    state: enabled
+    # Earlier versions opened it to all. Close that when networks are set.
+    state: "{{ 'disabled' if slurm_exporter_allowed_networks | length > 0 else 'enabled' }}"
