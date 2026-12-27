@@ -83,12 +83,13 @@
       ansible.builtin.command:
         argv: >-
           {{ ['runuser', '-u', verify_user.name, '--', 'sbatch', '--test-only', '--chdir=/tmp',
-              '-p', verify_allowed[0].name,
-              '-A', (verify_allowed[0].allow_accounts | intersect(verify_user.accounts)) | first]
-             + (['-q', verify_allowed[0].allow_qos[0]] if verify_allowed[0].allow_qos is defined else [])
+              '-p', verify_job.partition, '-A', verify_job.account]
+             + (['-q', verify_job.qos] if verify_job.qos else [])
              + ['--wrap', 'true'] }}
       changed_when: false
-      when: verify_user | length > 0 and verify_allowed | length > 0
+      when: verify_user | length > 0 and verify_jobs | length > 0
+      vars:
+        verify_job: "{{ verify_jobs[0] }}"
 
     - name: Check that an account may not use a partition that does not allow it
       ansible.builtin.command:
@@ -102,10 +103,32 @@
     verify_threads: "{{ verify_node.stdout | regex_search('ThreadsPerCore=(\\d+)', '\\1') | first | int }}"
     verify_user: "{{ cluster_users | selectattr('accounts', 'defined') | selectattr('accounts') | first | default({}) }}"
     verify_restricted: "{{ slurm_partitions | selectattr('allow_accounts', 'defined') | list }}"
-    verify_allowed: >-
+    # Each partition that allows one of the accounts of verify_user, with a QOS
+    # that both the partition and the account allow. An account without qos
+    # has the QOS of its parent, and root has normal.
+    verify_jobs: >-
+      {%- set accounts = dict(slurm_accounts | map(attribute='name') | zip(slurm_accounts)) -%}
       {%- set out = [] -%}
-      {%- for p in verify_restricted if p.allow_accounts | intersect(verify_user.accounts | default([])) -%}
-        {%- set _ = out.append(p) -%}
+      {%- for p in verify_restricted -%}
+        {%- for a in p.allow_accounts | intersect(verify_user.accounts | default([])) -%}
+          {%- set ns = namespace(name=a, qos=none) -%}
+          {%- for _ in range(20) -%}
+            {%- if ns.qos is none -%}
+              {%- if ns.name in accounts and accounts[ns.name].qos | default([]) | length > 0 -%}
+                {%- set ns.qos = accounts[ns.name].qos -%}
+              {%- elif ns.name in accounts -%}
+                {%- set ns.name = accounts[ns.name].parent | default('root') -%}
+              {%- else -%}
+                {%- set ns.qos = ['normal'] -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if p.allow_qos is not defined -%}
+            {%- set _ = out.append({'partition': p.name, 'account': a, 'qos': none}) -%}
+          {%- elif p.allow_qos | intersect(ns.qos) | length > 0 -%}
+            {%- set _ = out.append({'partition': p.name, 'account': a, 'qos': (p.allow_qos | intersect(ns.qos))[0]}) -%}
+          {%- endif -%}
+        {%- endfor -%}
       {%- endfor -%}
       {{ out }}
     verify_denied: >-
