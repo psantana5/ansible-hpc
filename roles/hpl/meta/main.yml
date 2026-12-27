@@ -1,0 +1,4 @@
+---
+# openblas-devel is in the CodeReady Builder repository, which the epel role enables.
+dependencies:
+  - role: epel

@@ -2,6 +2,8 @@
 - name: HPL benchmark
   hosts: compute
   become: true
+  vars:
+    hpl_run_benchmark: true
+    hpl_results_dir: "{{ playbook_dir }}/../results/hpl"
   roles:
-    - epel
     - hpl
