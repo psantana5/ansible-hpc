@@ -1,0 +1,8 @@
+---
+# QOS, accounts, users and associations from inventory/group_vars/all/accounts.yml.
+# Run it with --check --diff to see the sacctmgr commands first.
+- name: Slurm accounts
+  hosts: slurmctld
+  become: true
+  roles:
+    - slurm_accounts

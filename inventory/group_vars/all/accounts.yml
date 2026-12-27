@@ -1,0 +1,61 @@
+---
+# Users, groups, Slurm accounts, QOS and partitions. The roles check that the
+# lists fit together before they change anything. See the README.
+#
+# uid and gid numbers own the files in /home. Never change or reuse one.
+
+# QOS hold the limits. A QOS can set priority, max_wall, grp_jobs, grp_tres,
+# max_tres_per_job, max_tres_per_user, max_jobs_per_user,
+# max_submit_jobs_per_user, flags and description. A limit removed here is
+# removed in Slurm too.
+slurm_qos: []
+#   - name: normal
+#     priority: 100
+#     max_wall: "1-00:00:00"
+#     max_tres_per_user: {cpu: 64}
+#   - name: long
+#     priority: 10
+#     max_wall: "7-00:00:00"
+#     max_jobs_per_user: 2
+#     flags: [DenyOnLimit]
+
+# Slurm accounts. parent is root unless set. fairshare and the QOS priority
+# only count through PriorityType=priority/multifactor, which slurm.conf has.
+slurm_accounts: []
+#   - name: physics
+#     description: Physics department
+#     fairshare: 100
+#     qos: [normal, long]
+#     default_qos: normal
+#     grp_tres: {cpu: 256}
+#     coordinators: [alice]
+
+# Partitions. nodes is all compute nodes, max_time INFINITE, and every
+# account and QOS is allowed, unless set.
+slurm_partitions:
+  - name: batch
+    default: true
+#   - name: physics
+#     nodes: [nodo01, nodo02]
+#     max_time: "7-00:00:00"
+#     allow_accounts: [physics]
+#     allow_qos: [normal, long]
+
+# LDAP groups.
+cluster_groups: []
+#   - {name: physics, gid: 5001}
+
+# LDAP users, and the Slurm accounts they are in. To move a user, change
+# group, accounts and default_account. Leave accounts out for a user who only
+# needs a login. admin_level is None, Operator or Admin.
+cluster_users: []
+#   - name: alice
+#     uid: 1001
+#     group: physics
+#     accounts: [physics]
+#     default_account: physics
+#     admin_level: None
+
+# Remove QOS, accounts and users from Slurm that are not in these lists. Off,
+# they are only reported. root and the normal QOS are never removed.
+slurm_accounts_prune: false

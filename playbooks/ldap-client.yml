@@ -86,7 +86,7 @@
       ansible.builtin.command:
         cmd: mkhomedir_helper {{ item }}
         creates: "/home/{{ item }}"
-      loop: "{{ slurm_groups | map(attribute='members') | flatten | map(attribute='name') }}"
+      loop: "{{ cluster_users | map(attribute='name') }}"
       when: inventory_hostname in groups['nfs_servers']
 
   handlers:

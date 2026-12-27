@@ -16,4 +16,5 @@ ldap_indexes:
   - uid eq,pres,sub
   - cn,sn,givenName,mail eq,pres,sub
   - uidNumber,gidNumber,memberUid eq
-slurm_groups: []
+cluster_groups: []
+cluster_users: []

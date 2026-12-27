@@ -1,12 +1,9 @@
 ---
-# Slurm stores account names in lower case, so Physics would never match.
-- name: Stop if a group name has capital letters
-  ansible.builtin.assert:
-    that: slurm_groups | map(attribute='name') | select('match', '.*[A-Z]') | list | length == 0
-    fail_msg: >-
-      Slurm account names are lower case. Rename these groups in slurm_groups:
-      {{ slurm_groups | map(attribute='name') | select('match', '.*[A-Z]') | join(', ') }}
-    quiet: true
+# The partitions name accounts and QOS, so check the whole model first.
+- name: Check the account model
+  ansible.builtin.include_role:
+    name: slurm_accounts
+    tasks_from: validate
 
 - name: Create the state directory
   ansible.builtin.file:
@@ -61,7 +58,3 @@
     name: slurmctld
     state: started
     enabled: true
-
-- name: Create accounts and users in Slurm
-  ansible.builtin.import_tasks: accounts.yml
-  tags: accounts

@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Pau Santana
-  description: "Slurm controller with accounts and partitions from slurm_groups"
+  description: "Slurm controller with partitions from slurm_partitions"
   license: MIT
   min_ansible_version: "2.19"
   platforms:

@@ -28,6 +28,15 @@
 {{ opt('EnforcePartLimits', 'YES') }}
 {{ opt('MaxJobCount', '10000') }}
 
+# Priority. Without multifactor, fairshare and QOS priority do nothing.
+{{ opt('PriorityType', 'priority/multifactor') }}
+{{ opt('PriorityDecayHalfLife', '7-0') }}
+{{ opt('PriorityMaxAge', '7-0') }}
+{{ opt('PriorityWeightFairshare', '10000') }}
+{{ opt('PriorityWeightQOS', '10000') }}
+{{ opt('PriorityWeightAge', '1000') }}
+{{ opt('PriorityWeightJobSize', '0') }}
+
 # Timers
 {{ opt('SlurmctldTimeout', '120') }}
 {{ opt('SlurmdTimeout', '300') }}
@@ -61,8 +70,5 @@ NodeName={{ node }} NodeAddr={{ hw['ansible_host'] }} Sockets={{ hw['slurm_socke
 
 # Partitions
 {% for part in slurm_partitions %}
-PartitionName={{ part.name }} Nodes={{ part.nodes | default(groups['compute']) | join(',') }} Default={{ 'YES' if part.default | default(false) else 'NO' }} MaxTime={{ part.max_time | default('INFINITE') }} State=UP
-{% endfor %}
-{% for group in slurm_groups | selectattr('partition', 'defined') %}
-PartitionName={{ group.partition }} Nodes={{ groups['compute'] | join(',') }} Default=NO AllowAccounts={{ ([group.name] + slurm_admin_accounts) | unique | join(',') }} MaxTime=INFINITE State=UP
+PartitionName={{ part.name }} Nodes={{ part.nodes | default(groups['compute']) | join(',') }} Default={{ 'YES' if part.default | default(false) else 'NO' }} MaxTime={{ part.max_time | default('INFINITE') }}{% if part.allow_accounts is defined %} AllowAccounts={{ part.allow_accounts | join(',') }}{% endif %}{% if part.allow_qos is defined %} AllowQos={{ part.allow_qos | join(',') }}{% endif %} State=UP
 {% endfor %}

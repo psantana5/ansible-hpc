@@ -77,36 +77,52 @@
       changed_when: false
       failed_when: verify_cores.stdout | int != verify_threads
 
-    - name: Check that a group may use its own partition
+    # A user in an account, a partition that allows one of their accounts, and
+    # one that allows none of them.
+    - name: Check that an account may use a partition that allows it
       ansible.builtin.command:
-        argv: [runuser, -u, "{{ verify_groups[0].members[0].name }}", --,
-               sbatch, --test-only, --chdir=/tmp, -p, "{{ verify_groups[0].partition }}", --wrap, "true"]
+        argv: >-
+          {{ ['runuser', '-u', verify_user.name, '--', 'sbatch', '--test-only', '--chdir=/tmp',
+              '-p', verify_allowed[0].name,
+              '-A', (verify_allowed[0].allow_accounts | intersect(verify_user.accounts)) | first]
+             + (['-q', verify_allowed[0].allow_qos[0]] if verify_allowed[0].allow_qos is defined else [])
+             + ['--wrap', 'true'] }}
       changed_when: false
-      when: verify_groups | length > 0
+      when: verify_user | length > 0 and verify_allowed | length > 0
 
-    - name: Check that a group may not use the partition of another
+    - name: Check that an account may not use a partition that does not allow it
       ansible.builtin.command:
-        argv: [runuser, -u, "{{ verify_groups[0].members[0].name }}", --,
-               sbatch, --test-only, --chdir=/tmp, -p, "{{ verify_groups[1].partition }}", --wrap, "true"]
+        argv: [runuser, -u, "{{ verify_user.name }}", --, sbatch, --test-only, --chdir=/tmp,
+               -p, "{{ verify_denied[0].name }}", --wrap, "true"]
       register: verify_other
       changed_when: false
       failed_when: verify_other.rc == 0
-      when:
-        - verify_groups | length > 1
-        - verify_groups[0].name not in slurm_admin_accounts
+      when: verify_user | length > 0 and verify_denied | length > 0
   vars:
     verify_threads: "{{ verify_node.stdout | regex_search('ThreadsPerCore=(\\d+)', '\\1') | first | int }}"
-    # Groups with a partition and at least one member.
-    verify_groups: "{{ slurm_groups | selectattr('partition', 'defined') | selectattr('members') | list }}"
+    verify_user: "{{ cluster_users | selectattr('accounts', 'defined') | selectattr('accounts') | first | default({}) }}"
+    verify_restricted: "{{ slurm_partitions | selectattr('allow_accounts', 'defined') | list }}"
+    verify_allowed: >-
+      {%- set out = [] -%}
+      {%- for p in verify_restricted if p.allow_accounts | intersect(verify_user.accounts | default([])) -%}
+        {%- set _ = out.append(p) -%}
+      {%- endfor -%}
+      {{ out }}
+    verify_denied: >-
+      {%- set out = [] -%}
+      {%- for p in verify_restricted if not p.allow_accounts | intersect(verify_user.accounts | default([])) -%}
+        {%- set _ = out.append(p) -%}
+      {%- endfor -%}
+      {{ out }}
 
 - name: Users and shared directories
   hosts: compute:login
   become: true
   tasks:
     - name: Look up a user from LDAP
-      ansible.builtin.command: getent passwd {{ (slurm_groups | map(attribute='members') | flatten | first).name }}
+      ansible.builtin.command: getent passwd {{ cluster_users[0].name }}
       changed_when: false
-      when: slurm_groups | map(attribute='members') | flatten | length > 0
+      when: cluster_users | length > 0
 
     - name: Check that scratch is mounted
       ansible.builtin.command: findmnt -t nfs,nfs4 /scratch

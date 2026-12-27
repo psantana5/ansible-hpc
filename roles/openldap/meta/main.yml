@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Pau Santana
-  description: "OpenLDAP server with its own CA and users from slurm_groups"
+  description: "OpenLDAP server with its own CA and users from cluster_users"
   license: MIT
   min_ansible_version: "2.19"
   platforms:

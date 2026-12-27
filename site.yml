@@ -27,6 +27,10 @@
   import_playbook: playbooks/slurmctld.yml
   tags: slurm-controller
 
+- name: Slurm accounts
+  import_playbook: playbooks/slurm-accounts.yml
+  tags: slurm-accounts
+
 - name: Compute nodes
   import_playbook: playbooks/compute.yml
   tags: compute
