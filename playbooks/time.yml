@@ -1,0 +1,7 @@
+---
+# Proxmox hosts keep their own time.
+- name: Time
+  hosts: all:!proxmox
+  become: true
+  roles:
+    - chrony

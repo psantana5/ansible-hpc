@@ -3,8 +3,3 @@
   ansible.builtin.service:
     name: puppet
     state: restarted
-
-- name: Restart chronyd
-  ansible.builtin.service:
-    name: chronyd
-    state: restarted

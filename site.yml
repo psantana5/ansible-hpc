@@ -1,4 +1,8 @@
 ---
+- name: Time
+  import_playbook: playbooks/time.yml
+  tags: time
+
 - name: DNS
   import_playbook: playbooks/dns.yml
   tags: dns

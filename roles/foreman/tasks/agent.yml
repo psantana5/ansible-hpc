@@ -5,22 +5,9 @@
     line: "{{ hostvars[groups['foreman_server'][0]]['ansible_host'] }} {{ foreman_hostname }}"
     regexp: "\\s{{ foreman_hostname | regex_escape }}$"
 
-- name: Install chrony
-  ansible.builtin.dnf:
+- name: Keep time
+  ansible.builtin.include_role:
     name: chrony
-
-- name: Configure chrony
-  ansible.builtin.template:
-    src: chrony.conf.j2
-    dest: /etc/chrony.conf
-    mode: "0644"
-  notify: Restart chronyd
-
-- name: Start chrony
-  ansible.builtin.service:
-    name: chronyd
-    state: started
-    enabled: true
 
 - name: Add the Puppet repository
   ansible.builtin.dnf:

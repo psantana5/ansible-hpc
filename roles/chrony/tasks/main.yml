@@ -1,0 +1,26 @@
+---
+# Munge refuses credentials from a host whose clock is a few minutes off, so
+# every host keeps time, not only the ones Foreman manages.
+- name: Install chrony
+  ansible.builtin.package:
+    name: chrony
+
+- name: Configure chrony
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    mode: "0644"
+  notify: Restart chronyd
+
+- name: Set the chronyd options
+  ansible.builtin.template:
+    src: chronyd.sysconfig.j2
+    dest: /etc/sysconfig/chronyd
+    mode: "0644"
+  notify: Restart chronyd
+
+- name: Start chrony
+  ansible.builtin.service:
+    name: chronyd
+    state: started
+    enabled: true

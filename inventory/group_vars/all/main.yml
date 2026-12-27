@@ -9,7 +9,7 @@ cluster_network: "192.168.1.0/24"
 dns_reverse_zone_prefix: "192.168.1"
 dns_reverse_zone_network: "1.168.192.in-addr.arpa"
 
-# NTP servers for hosts managed by Foreman
+# NTP servers for every host. Use your own if the cluster has no internet.
 ntp_servers:
   - 0.pool.ntp.org
   - 1.pool.ntp.org
