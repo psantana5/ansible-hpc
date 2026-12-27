@@ -1,0 +1,48 @@
+---
+# The account model for the container test, passed with --extra-vars.
+slurm_qos:
+  - name: normal
+    priority: 100
+    max_wall: "1-00:00:00"
+    max_tres_per_user: {cpu: 64}
+  - name: long
+    priority: 10
+    max_wall: "7-00:00:00"
+    max_jobs_per_user: 2
+    flags: [DenyOnLimit]
+slurm_accounts:
+  - name: physics
+    description: Physics department
+    fairshare: 100
+    qos: [normal, long]
+    default_qos: normal
+    grp_tres: {cpu: 256}
+    coordinators: [alice]
+  - name: chemistry
+    qos: [normal]
+    default_qos: normal
+slurm_partitions:
+  - name: batch
+    default: true
+  - name: physics
+    nodes: [nodo01]
+    max_time: "7-00:00:00"
+    allow_accounts: [physics]
+    allow_qos: [normal, long]
+  - name: chemistry
+    allow_accounts: [chemistry]
+cluster_groups:
+  - {name: physics, gid: 5001}
+  - {name: chemistry, gid: 5002}
+  - {name: staff, gid: 5003}
+cluster_users:
+  - {name: alice, uid: 1001, group: physics, accounts: [physics], default_account: physics}
+  - {name: bob, uid: 1002, group: physics, accounts: [physics], default_account: physics}
+  # In two accounts.
+  - name: carol
+    uid: 1003
+    group: chemistry
+    accounts: [chemistry, physics]
+    default_account: chemistry
+  # A login without a Slurm account.
+  - {name: dave, uid: 1004, group: staff}

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Runs the playbooks on five Rocky Linux 9 containers with the test users in
-# users.yml, then verify.yml, and then checks that a second run changes nothing.
+# Runs the playbooks on five Rocky Linux 9 containers with the accounts in
+# accounts.yml, then verify.yml. Then checks that a second run and a run in
+# check mode change nothing, and changes the accounts to accounts-changed.yml.
 #
 # Needs Docker, ansible-core 2.19, the collections in requirements.yml and
 # community.docker. The ansible 12 package from pip has all but ansible.mysql.
@@ -20,7 +21,7 @@ network=ahpc-ci
 subnet=172.30.98
 image=ahpc-ci-rocky9
 nodes="slurmdb01:10 slurm01:11 nodo01:12 ldap01:13 mon01:14"
-playbooks="openldap ldap-client slurmdbd slurmctld compute monitoring slurm-power-monitoring"
+playbooks="openldap ldap-client slurmdbd slurmctld slurm-accounts compute monitoring slurm-power-monitoring"
 
 cleanup() {
     if [ "${KEEP:-0}" != 1 ]; then
@@ -65,6 +66,7 @@ echo "== Writing the inventory"
 cp "$here/hosts.yml" "$work/hosts.yml"
 sed "s|^cluster_network:.*|cluster_network: \"$subnet.0/24\"|" \
     "$repo/inventory/group_vars/all/main.yml" > "$work/group_vars/all/main.yml"
+cp "$repo/inventory/group_vars/all/accounts.yml" "$work/group_vars/all/accounts.yml"
 password() { openssl rand -hex 16; }
 cat > "$work/group_vars/all/vault.yml" <<EOF
 ---
@@ -89,12 +91,27 @@ export ANSIBLE_CONFIG=$work/ansible.cfg
 play() {
     local log=$logs/$1.log
     shift
-    # Later --extra-vars win, so users-moved.yml replaces users.yml.
-    if ! ansible-playbook --extra-vars "@$here/users.yml" "$@" >"$log" 2>&1; then
+    # Later --extra-vars win, so accounts-changed.yml replaces accounts.yml.
+    if ! ansible-playbook --extra-vars "@$here/accounts.yml" "$@" >"$log" 2>&1; then
         tail -60 "$log" >&2
         fail "$(basename "$log" .log)"
     fi
 }
+
+on_ctl() { docker exec ahpc-ci-slurm01 "$@"; }
+as_user() {
+    local user=$1
+    shift
+    on_ctl runuser -u "$user" -- sbatch --test-only --chdir=/tmp "$@" --wrap true
+}
+# Everything sacctmgr knows about QOS, accounts and users.
+dump() {
+    on_ctl sacctmgr -nP show qos format=name,priority,maxwall,maxtrespu,maxjobspu,flags
+    on_ctl sacctmgr -nP show assoc format=account,user,parentname,fairshare,grptres,qos,defaultqos
+    on_ctl sacctmgr -nP show user format=user,defaultaccount,adminlevel
+    on_ctl sacctmgr -nP show account withcoord format=account,descr,coordinators
+}
+qos_field() { on_ctl sacctmgr -nP show qos "$1" format="$2"; }
 
 echo "== First run"
 for p in $playbooks; do
@@ -104,6 +121,19 @@ done
 
 echo "== Checks"
 play verify "$repo/playbooks/verify.yml" --skip-tags nfs
+as_user carol -A physics -p physics >/dev/null 2>&1 || fail "carol cannot use physics"
+as_user carol -p chemistry >/dev/null 2>&1 || fail "carol cannot use chemistry with her default account"
+[ "$(on_ctl sacctmgr -nP show user carol format=defaultaccount)" = chemistry ] ||
+    fail "the default account of carol is not chemistry"
+# A job longer than max_wall of long is refused when it is submitted, because
+# of DenyOnLimit. Without it, the job would wait forever. batch has no
+# max_time, so the partition is not what refuses it.
+if out=$(on_ctl runuser -u alice -- sbatch --chdir=/tmp -p batch -q long -t 8-0 --wrap true 2>&1); then
+    on_ctl scancel -u alice
+    fail "a job over max_wall of long was accepted: $out"
+fi
+grep -qi "QOSMaxWallDurationPerJobLimit\|time limit" <<<"$out" ||
+    fail "a job over max_wall was refused for another reason: $out"
 
 echo "== Second run, which should change nothing"
 changed=0
@@ -115,22 +145,40 @@ for p in $playbooks; do
         changed=1
     fi
 done
+[ "$(on_ctl sacctmgr -nP show user carol format=defaultaccount)" = chemistry ] ||
+    fail "the second run changed the default account of carol"
 [ "$changed" = 0 ] || fail "the second run changed something"
 
-echo "== Moving alice from physics to chemistry"
-# An account made by hand, which the move must leave alone.
-docker exec ahpc-ci-slurm01 sacctmgr -i add account extra >/dev/null
-docker exec ahpc-ci-slurm01 sacctmgr -i add user alice Account=extra >/dev/null
-for p in openldap slurmctld; do
-    play "$p-move" "$repo/playbooks/$p.yml" --extra-vars "@$here/users-moved.yml"
+echo "== Check mode with the changed accounts, which should change nothing"
+# An account made by hand, which must survive while prune is off.
+on_ctl sacctmgr -i add account extra >/dev/null
+on_ctl sacctmgr -i add user alice account=extra >/dev/null
+before=$(dump)
+play accounts-check "$repo/playbooks/slurm-accounts.yml" --extra-vars "@$here/accounts-changed.yml" --check --diff
+grep -q 'changed=1' "$logs/accounts-check.log" || fail "check mode did not report the changes"
+grep -q 'delete user where name=alice account=physics' "$logs/accounts-check.log" ||
+    fail "check mode did not show the move of alice"
+[ "$before" = "$(dump)" ] || fail "check mode changed the database"
+
+echo "== Moving alice to chemistry and changing the QOS"
+for p in openldap slurm-accounts; do
+    play "$p-change" "$repo/playbooks/$p.yml" --extra-vars "@$here/accounts-changed.yml"
 done
+grep -q 'extra' "$logs/slurm-accounts-change.log" || fail "the hand-made account was not reported"
 docker exec ahpc-ci-nodo01 sss_cache -E
 group=$(docker exec ahpc-ci-nodo01 id -gn alice)
 [ "$group" = chemistry ] || fail "the primary group of alice is $group"
-as_alice() { docker exec ahpc-ci-slurm01 runuser -u alice -- sbatch --test-only --chdir=/tmp "$@" --wrap true; }
-as_alice -p chemistry >/dev/null 2>&1 || fail "alice cannot use chemistry"
-if as_alice -p physics >/dev/null 2>&1; then fail "alice can still use physics"; fi
-grep -qx extra <<<"$(docker exec ahpc-ci-slurm01 sacctmgr -nP show assoc user=alice format=account)" ||
-    fail "the move removed the account alice got by hand"
+as_user alice -p chemistry >/dev/null 2>&1 || fail "alice cannot use chemistry"
+if as_user alice -p physics >/dev/null 2>&1; then fail "alice can still use physics"; fi
+grep -qx extra <<<"$(on_ctl sacctmgr -nP show assoc user=alice format=account)" ||
+    fail "the change removed the account alice got by hand"
+grep -qx extra <<<"$(on_ctl sacctmgr -nP show account format=account)" ||
+    fail "the hand-made account extra was removed"
+[ "$(qos_field normal maxtrespu)" = cpu=32 ] || fail "max_tres_per_user of normal is $(qos_field normal maxtrespu)"
+[ -z "$(qos_field long maxjobspu)" ] || fail "max_jobs_per_user of long was not cleared"
+[ "$(on_ctl sacctmgr -nP show account physics withcoord format=coordinators)" = bob ] ||
+    fail "bob is not the only coordinator of physics"
+play accounts-change-again "$repo/playbooks/slurm-accounts.yml" --extra-vars "@$here/accounts-changed.yml"
+grep -E 'changed=[1-9]' "$logs/accounts-change-again.log" >/dev/null && fail "the change was not complete in one run"
 
 echo "== All passed"
