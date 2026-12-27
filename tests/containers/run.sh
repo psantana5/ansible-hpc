@@ -118,6 +118,9 @@ done
 [ "$changed" = 0 ] || fail "the second run changed something"
 
 echo "== Moving alice from physics to chemistry"
+# An account made by hand, which the move must leave alone.
+docker exec ahpc-ci-slurm01 sacctmgr -i add account extra >/dev/null
+docker exec ahpc-ci-slurm01 sacctmgr -i add user alice Account=extra >/dev/null
 for p in openldap slurmctld; do
     play "$p-move" "$repo/playbooks/$p.yml" --extra-vars "@$here/users-moved.yml"
 done
@@ -127,5 +130,7 @@ group=$(docker exec ahpc-ci-nodo01 id -gn alice)
 as_alice() { docker exec ahpc-ci-slurm01 runuser -u alice -- sbatch --test-only --chdir=/tmp "$@" --wrap true; }
 as_alice -p chemistry >/dev/null 2>&1 || fail "alice cannot use chemistry"
 if as_alice -p physics >/dev/null 2>&1; then fail "alice can still use physics"; fi
+grep -qx extra <<<"$(docker exec ahpc-ci-slurm01 sacctmgr -nP show assoc user=alice format=account)" ||
+    fail "the move removed the account alice got by hand"
 
 echo "== All passed"

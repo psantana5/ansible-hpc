@@ -1,4 +1,13 @@
 ---
+# Slurm stores account names in lower case, so Physics would never match.
+- name: Stop if a group name has capital letters
+  ansible.builtin.assert:
+    that: slurm_groups | map(attribute='name') | select('match', '.*[A-Z]') | list | length == 0
+    fail_msg: >-
+      Slurm account names are lower case. Rename these groups in slurm_groups:
+      {{ slurm_groups | map(attribute='name') | select('match', '.*[A-Z]') | join(', ') }}
+    quiet: true
+
 - name: Create the state directory
   ansible.builtin.file:
     path: /var/spool/slurm/ctld

@@ -28,6 +28,8 @@ munge -n | ssh nodo01 unmunge
 
 **Jobs stay pending.** The last column of `squeue` has the reason, and `scontrol show job <id>` has the details.
 
+**`slurmctld.yml` fails after moving a user to another group.** Slurm does not remove a user from an account while they have running or pending jobs there. LDAP already has the new group, and the user is in both accounts until you run `slurmctld.yml` again after the jobs have ended.
+
 **Jobs are missing from `sacct`.** Check that slurmdbd runs and that the cluster is registered with `sacctmgr show cluster`. Start slurmdbd before slurmctld.
 
 ## LDAP

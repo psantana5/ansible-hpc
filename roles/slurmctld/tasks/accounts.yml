@@ -40,7 +40,8 @@
   changed_when: true
 
 # A user moved to another group in slurm_groups gets the new account as default,
-# and loses the old one. Users that are not in slurm_groups are left alone.
+# and loses the old one. Only accounts in slurm_groups are removed, so accounts
+# added by hand with sacctmgr stay. Users not in slurm_groups are left alone.
 - name: Read the default account of each user
   ansible.builtin.command: sacctmgr -nP show user format=user,defaultaccount
   register: slurmctld_defaults
@@ -75,6 +76,7 @@
   when:
     - item.split('|')[1] in slurmctld_user_account
     - item.split('|')[0] != slurmctld_user_account[item.split('|')[1]]
+    - item.split('|')[0] in slurm_groups | map(attribute='name')
   changed_when: true
   vars:
     slurmctld_user_account: >-
