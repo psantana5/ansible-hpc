@@ -47,3 +47,5 @@ Keep every `uid` and `gid` as it was. `openldap.yml` stops and lists the differe
 - LDAP gets a CA that signs a new server certificate, and the clients check it. Run `openldap.yml` before `ldap-client.yml`.
 - Prometheus and Grafana move from Docker to Podman. The role stops the Docker containers and keeps the data.
 - Spack is 1.2. An existing Spack is left alone until you move its directory away, and packages built with 0.23 have to be built again.
+- `time.yml` writes `/etc/chrony.conf` on every host with `ntp_servers`. Set your own servers there first if the hosts already use internal ones.
+- Alerts are now mailed to `alert_email`, which is `report_recipient` unless you set it. `HighCpuLoad` is gone, since busy compute nodes are normal.

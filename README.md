@@ -10,13 +10,14 @@ It is a lab project. See [what has been tested](#what-has-been-tested) before yo
 
 | Playbook | Result |
 | --- | --- |
+| `time.yml` | chrony on every host, since munge needs the clocks to agree |
 | `dns.yml` | BIND with zones made from the inventory |
 | `nfs-server.yml`, `autofs-client.yml` | `/home`, `/apps` and `/scratch` over NFSv4, mounted on the nodes |
 | `openldap.yml`, `ldap-client.yml` | OpenLDAP with its own CA, logins through SSSD |
 | `slurmdbd.yml`, `slurmctld.yml` | Accounting database, and the controller with its partitions |
 | `slurm-accounts.yml` | QOS, accounts, users and associations in the Slurm database |
 | `compute.yml`, `login.yml` | slurmd with cgroup limits, and a login node with compilers |
-| `monitoring.yml` | node_exporter, slurm-exporter, and Prometheus and Grafana in Podman |
+| `monitoring.yml` | node_exporter, slurm-exporter, and Prometheus, Alertmanager and Grafana in Podman |
 | `reporting.yml` | Usage reports by email |
 
 Optional, run separately: `spack.yml`, `backups.yml`, `hpl.yml`, `slurm-power-monitoring.yml` (power per job from RAPL), `proxmox-monitoring.yml`, `ear.yml`, `hardware-drivers.yml` (NVIDIA, InfiniBand) and `foreman.yml`.
@@ -50,6 +51,8 @@ They are in `inventory/group_vars/all/accounts.yml`, and `slurm-accounts.yml` ap
 ## Other settings
 
 Any line in `slurm.conf`, `slurmdbd.conf` or `cgroup.conf` can be changed with `slurm_conf_options`, `slurmdbd_conf_options` and `slurm_cgroup_options`. The versions of node_exporter, slurm-exporter, Go, Prometheus and Grafana are pinned in the role defaults, and [Renovate](https://docs.renovatebot.com/) opens a pull request for each new release. Set a version to `latest` to follow new releases on every run instead.
+
+Alerts are mailed to `alert_email` with the same SMTP settings as the usage reports: hosts, exporters or cluster services that stop, a disk over 90 %, a clock out of sync, an unreachable slurmctld, and Slurm nodes that are down or drained. Alertmanager only listens on 127.0.0.1. Use `ssh -L 9093:127.0.0.1:9093` to silence an alert.
 
 `examples/` has job scripts. If something breaks, see [docs/troubleshooting.md](docs/troubleshooting.md).
 
