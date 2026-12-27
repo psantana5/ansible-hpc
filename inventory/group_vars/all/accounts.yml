@@ -1,6 +1,6 @@
 ---
 # Users, groups, Slurm accounts, QOS and partitions. The roles check that the
-# lists fit together before they change anything. See the README.
+# lists fit together before they change anything. See docs/accounts.md.
 #
 # uid and gid numbers own the files in /home. Never change or reuse one.
 
