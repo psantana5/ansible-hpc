@@ -1,2 +1,4 @@
 ---
+spack_git_repo: "https://github.com/spack/spack.git"
+spack_version: "v0.23.1"
 spack_install_dir: /opt/spack
