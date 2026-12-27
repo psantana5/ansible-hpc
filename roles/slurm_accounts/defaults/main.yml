@@ -1,0 +1,12 @@
+---
+# The lists are set in inventory/group_vars/all/accounts.yml. See the README.
+slurm_qos: []
+slurm_accounts: []
+cluster_users: []
+cluster_groups: []
+slurm_partitions:
+  - name: batch
+    default: true
+# Remove QOS, accounts and associations that are not in the lists. Off, they
+# are only reported. The root account and the normal QOS are never removed.
+slurm_accounts_prune: false

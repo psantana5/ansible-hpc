@@ -1,0 +1,67 @@
+---
+# The format of the lists in inventory/group_vars/all/accounts.yml. The
+# references between them are checked by the slurm_model_check module.
+argument_specs:
+  main: &model
+    short_description: Manage Slurm QOS, accounts, users and associations
+    options:
+      slurm_qos:
+        type: list
+        elements: dict
+        default: []
+        options:
+          name: {type: str, required: true}
+          description: {type: str}
+          priority: {type: int}
+          max_wall: {type: raw, description: A Slurm time such as 1-00:00:00.}
+          grp_jobs: {type: int}
+          grp_tres: {type: dict}
+          max_tres_per_job: {type: dict}
+          max_tres_per_user: {type: dict}
+          max_jobs_per_user: {type: int}
+          max_submit_jobs_per_user: {type: int}
+          flags: {type: list, elements: str}
+      slurm_accounts:
+        type: list
+        elements: dict
+        default: []
+        options:
+          name: {type: str, required: true}
+          description: {type: str}
+          parent: {type: str, default: root}
+          fairshare: {type: raw, description: "A number above 0, or parent."}
+          qos: {type: list, elements: str}
+          default_qos: {type: str}
+          grp_tres: {type: dict}
+          coordinators: {type: list, elements: str}
+      slurm_partitions:
+        type: list
+        elements: dict
+        options:
+          name: {type: str, required: true}
+          default: {type: bool, default: false}
+          nodes: {type: list, elements: str, description: Default all compute nodes.}
+          max_time: {type: raw, description: A Slurm time. Default INFINITE.}
+          allow_accounts: {type: list, elements: str, description: Default all accounts.}
+          allow_qos: {type: list, elements: str, description: Default all QOS.}
+      cluster_groups:
+        type: list
+        elements: dict
+        default: []
+        options:
+          name: {type: str, required: true}
+          gid: {type: int, required: true}
+          description: {type: str}
+      cluster_users:
+        type: list
+        elements: dict
+        default: []
+        options:
+          name: {type: str, required: true}
+          uid: {type: int, required: true}
+          group: {type: str, required: true, description: The primary LDAP group.}
+          accounts: {type: list, elements: str, description: Slurm accounts. Empty for an LDAP-only user.}
+          default_account: {type: str, description: Needed with more than one account.}
+          admin_level: {type: str, choices: [None, Operator, Admin], default: None}
+      slurm_accounts_prune: {type: bool, default: false}
+  validate: *model

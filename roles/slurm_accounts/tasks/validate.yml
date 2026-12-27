@@ -1,0 +1,13 @@
+---
+# Other roles include this first, so that a mistake in the lists stops the run
+# before LDAP or Slurm is changed.
+- name: Check the account model
+  slurm_model_check:
+    qos: "{{ slurm_qos }}"
+    accounts: "{{ slurm_accounts }}"
+    partitions: "{{ slurm_partitions }}"
+    groups: "{{ cluster_groups }}"
+    users: "{{ cluster_users }}"
+    nodes: "{{ groups['compute'] | default([]) }}"
+    legacy: "{{ slurm_groups is defined }}"
+  run_once: true

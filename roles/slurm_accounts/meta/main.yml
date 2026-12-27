@@ -1,0 +1,10 @@
+---
+galaxy_info:
+  author: Pau Santana
+  description: "Slurm QOS, accounts, users and associations from lists, with a diff and check mode"
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: EL
+      versions: ["9"]
+dependencies: []
