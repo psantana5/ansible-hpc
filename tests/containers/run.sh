@@ -89,6 +89,7 @@ export ANSIBLE_CONFIG=$work/ansible.cfg
 play() {
     local log=$logs/$1.log
     shift
+    # Later --extra-vars win, so users-moved.yml replaces users.yml.
     if ! ansible-playbook --extra-vars "@$here/users.yml" "$@" >"$log" 2>&1; then
         tail -60 "$log" >&2
         fail "$(basename "$log" .log)"
@@ -115,5 +116,16 @@ for p in $playbooks; do
     fi
 done
 [ "$changed" = 0 ] || fail "the second run changed something"
+
+echo "== Moving alice from physics to chemistry"
+for p in openldap slurmctld; do
+    play "$p-move" "$repo/playbooks/$p.yml" --extra-vars "@$here/users-moved.yml"
+done
+docker exec ahpc-ci-nodo01 sss_cache -E
+group=$(docker exec ahpc-ci-nodo01 id -gn alice)
+[ "$group" = chemistry ] || fail "the primary group of alice is $group"
+as_alice() { docker exec ahpc-ci-slurm01 runuser -u alice -- sbatch --test-only --chdir=/tmp "$@" --wrap true; }
+as_alice -p chemistry >/dev/null 2>&1 || fail "alice cannot use chemistry"
+if as_alice -p physics >/dev/null 2>&1; then fail "alice can still use physics"; fi
 
 echo "== All passed"

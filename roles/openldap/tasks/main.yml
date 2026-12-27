@@ -154,3 +154,18 @@
   loop: "{{ slurm_groups | subelements('members') }}"
   loop_control:
     label: "{{ item.1.name }}"
+
+# ldap_entry does not change users that exist, so a user moved to another group
+# would keep the old one as primary group.
+- name: Keep the primary group of each user up to date
+  community.general.ldap_attrs:
+    dn: "uid={{ item.1.name }},ou=People,{{ ldap_base_dn }}"
+    attributes:
+      gidNumber: "{{ item.0.gid | string }}"
+    state: exact
+    server_uri: ldap://127.0.0.1
+    bind_dn: "{{ ldap_root_dn }}"
+    bind_pw: "{{ ldap_root_password }}"
+  loop: "{{ slurm_groups | subelements('members') }}"
+  loop_control:
+    label: "{{ item.1.name }}"

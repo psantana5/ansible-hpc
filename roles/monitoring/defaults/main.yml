@@ -1,8 +1,11 @@
 ---
 monitoring_dir: /opt/monitoring
-# "latest", or a version such as "3.17.0" to stay on it.
-prometheus_version: latest
-grafana_version: latest
+# Renovate opens a pull request for each new release. "latest" follows the
+# newest release on every run instead, and restarts the container when it changes.
+# renovate: datasource=docker depName=prom/prometheus extractVersion=^v(?<version>.+)$
+prometheus_version: "3.17.0"
+# renovate: datasource=docker depName=grafana/grafana
+grafana_version: "13.4.1"
 prometheus_port: 9090
 grafana_port: 3000
 # How long Prometheus keeps its data.

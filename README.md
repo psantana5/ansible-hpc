@@ -42,9 +42,9 @@ ansible-playbook playbooks/verify.yml --ask-vault-pass
 
 `verify.yml` runs jobs on the compute nodes and checks that they are held to the memory and cores they asked for, that groups can only use their own partitions, that LDAP users resolve and that Prometheus reaches every exporter.
 
-Users and groups come from `slurm_groups`, which is empty to start with. `main.yml` has an example. Give every group a `gid` and every user a `uid`, and never change them: they own the files in `/home`. A group with a `partition` gets one that only it and `slurm_admin_accounts` may use. The partitions in `slurm_partitions` are open to all.
+Users and groups come from `slurm_groups`, which is empty to start with. `main.yml` has an example. Give every group a `gid` and every user a `uid`, and never change them: they own the files in `/home`. To move a user, move them to the other group. Their primary group and Slurm account follow. A group with a `partition` gets one that only it and `slurm_admin_accounts` may use. The partitions in `slurm_partitions` are open to all.
 
-Any line in `slurm.conf`, `slurmdbd.conf` or `cgroup.conf` can be changed with `slurm_conf_options`, `slurmdbd_conf_options` and `slurm_cgroup_options`. node_exporter, slurm-exporter, Go, Prometheus and Grafana follow the latest release unless you set a version, such as `node_exporter_version: "1.13.1"`.
+Any line in `slurm.conf`, `slurmdbd.conf` or `cgroup.conf` can be changed with `slurm_conf_options`, `slurmdbd_conf_options` and `slurm_cgroup_options`. The versions of node_exporter, slurm-exporter, Go, Prometheus and Grafana are pinned in the role defaults. [Renovate](https://docs.renovatebot.com/) opens a pull request for each new release, so CI tests it before it reaches a cluster. Set a version to `latest` to follow new releases on every run instead.
 
 `examples/` has job scripts. If something breaks, see [docs/troubleshooting.md](docs/troubleshooting.md).
 

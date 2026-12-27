@@ -73,8 +73,9 @@ slurm_partitions:
 # A group with a partition also gets a partition of its own, on all compute
 # nodes, that only the group and slurm_admin_accounts may use.
 # Give every group a gid and every user a uid, and never reuse or change one:
-# they own the files in /home. The roles only add users and groups. Removing
-# one here does not remove it from LDAP or Slurm.
+# they own the files in /home. To move a user, move them to the other group:
+# their primary group and Slurm account follow. Removing a user or group here
+# does not remove it from LDAP or Slurm.
 slurm_groups: []
 # For example:
 # slurm_groups:

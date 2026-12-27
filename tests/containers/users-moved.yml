@@ -1,0 +1,21 @@
+---
+# users.yml with alice moved from physics to chemistry.
+slurm_groups:
+  - name: physics
+    description: "Physics"
+    gid: 5001
+    partition: physics
+    members:
+      - {name: bob, uid: 1002}
+  - name: chemistry
+    description: "Chemistry"
+    gid: 5002
+    partition: chemistry
+    members:
+      - {name: carol, uid: 1003}
+      - {name: alice, uid: 1001}
+  - name: staff
+    description: "Staff without a partition"
+    gid: 5003
+    members:
+      - {name: dave, uid: 1004}

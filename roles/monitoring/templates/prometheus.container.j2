@@ -15,6 +15,8 @@ Volume={{ monitoring_dir }}/prometheus/data:/prometheus:Z
 
 [Service]
 Restart=always
+# The first start pulls the image, which can take longer than the default 90 s.
+TimeoutStartSec=900
 
 [Install]
 WantedBy=multi-user.target

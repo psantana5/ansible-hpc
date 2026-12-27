@@ -37,6 +37,13 @@
       changed_when: false
       failed_when: slurm_cluster_name not in verify_acct.stdout_lines
 
+    # With CR_Core_Memory a job gets whole cores, so a one-task job gets every
+    # thread of a core, and memory for each of them.
+    - name: Read the threads per core of the first compute node
+      ansible.builtin.command: scontrol -o show node {{ groups['compute'][0] }}
+      register: verify_node
+      changed_when: false
+
     # The memory limit of the job's cgroup, read from inside the job.
     - name: Check that a job without --mem gets the default memory, not the node
       ansible.builtin.command:
@@ -45,13 +52,14 @@
           - --immediate=60
           - --time=1
           - -n1
+          - "--nodelist={{ groups['compute'][0] }}"
           - bash
           - -c
           - >-
             cat "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup | sed 's|/step_.*||')/memory.max"
       register: verify_defmem
       changed_when: false
-      failed_when: verify_defmem.stdout != (slurm_def_mem_per_cpu * 1024 * 1024) | string
+      failed_when: verify_defmem.stdout != (slurm_def_mem_per_cpu * verify_threads * 1024 * 1024) | string
 
     - name: Check that a job is stopped when it uses more memory than it asked for
       ansible.builtin.command: >-
@@ -59,13 +67,15 @@
         python3 -c "a = bytearray(400 * 1024 * 1024); import time; time.sleep(3)"
       register: verify_oom
       changed_when: false
-      failed_when: verify_oom.rc == 0
+      # Slurm reports "Detected 1 oom_kill event". Any other error is a failure.
+      failed_when: verify_oom.rc == 0 or 'oom' not in verify_oom.stderr | lower
 
+    # nproc counts the CPUs the job may run on.
     - name: Check that a one-core job can only use one core
-      ansible.builtin.command: srun --immediate=60 --time=1 -n1 -c1 grep Cpus_allowed_list /proc/self/status
+      ansible.builtin.command: srun --immediate=60 --time=1 -n1 -c1 --nodelist={{ groups['compute'][0] }} nproc
       register: verify_cores
       changed_when: false
-      failed_when: verify_cores.stdout.split()[-1] is search('[,-]')
+      failed_when: verify_cores.stdout | int != verify_threads
 
     - name: Check that a group may use its own partition
       ansible.builtin.command:
@@ -85,6 +95,7 @@
         - verify_groups | length > 1
         - verify_groups[0].name not in slurm_admin_accounts
   vars:
+    verify_threads: "{{ verify_node.stdout | regex_search('ThreadsPerCore=(\\d+)', '\\1') | first | int }}"
     # Groups with a partition and at least one member.
     verify_groups: "{{ slurm_groups | selectattr('partition', 'defined') | selectattr('members') | list }}"
 

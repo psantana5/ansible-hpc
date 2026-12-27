@@ -1,6 +1,20 @@
 ---
 # A small CA of the cluster's own signs the server certificate. The clients get
 # the CA certificate and verify the server with it.
+
+# x509_certificate does not look at expiry dates, so renew here when a
+# certificate has less than ldap_tls_renew_before left.
+- name: Read when the certificates expire
+  community.crypto.x509_certificate_info:
+    path: "{{ item }}"
+    valid_at:
+      renew: "+{{ ldap_tls_renew_before }}"
+  loop:
+    - "{{ ldap_tls_ca_path }}"
+    - "{{ ldap_tls_cert_path }}"
+  register: openldap_tls_info
+  # The first run has no certificates yet.
+  failed_when: false
 - name: Create the CA key
   community.crypto.openssl_privatekey:
     path: "{{ ldap_tls_ca_key_path }}"
@@ -25,7 +39,9 @@
     privatekey_path: "{{ ldap_tls_ca_key_path }}"
     provider: selfsigned
     selfsigned_not_after: "+3650d"
+    force: "{{ not (openldap_tls_info.results[0].valid_at.renew | default(true)) }}"
     mode: "0644"
+  register: openldap_ca_cert
 
 - name: Create the private key
   community.crypto.openssl_privatekey:
@@ -55,5 +71,7 @@
     ownca_path: "{{ ldap_tls_ca_path }}"
     ownca_privatekey_path: "{{ ldap_tls_ca_key_path }}"
     ownca_not_after: "+825d"
+    # Also renew it when the CA was renewed.
+    force: "{{ openldap_ca_cert is changed or not (openldap_tls_info.results[1].valid_at.renew | default(true)) }}"
     mode: "0644"
   notify: Restart slapd

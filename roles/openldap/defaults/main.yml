@@ -5,6 +5,8 @@ ldap_tls_cert_path: /etc/pki/tls/certs/ldapserver.crt
 ldap_tls_key_path: /etc/pki/tls/private/ldapserver.key
 ldap_tls_ca_path: /etc/pki/tls/certs/ldap-ca.crt
 ldap_tls_ca_key_path: /etc/pki/tls/private/ldap-ca.key
+# Renew a certificate when it has less than this left.
+ldap_tls_renew_before: 60d
 ldap_tls_ca_name: "{{ ldap_organization | default('Cluster') }} LDAP CA"
 ldap_log_level: 256
 # Deletes the whole directory and creates it again.

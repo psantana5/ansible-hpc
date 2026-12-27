@@ -1,10 +1,13 @@
 ---
-# "latest", or a release tag such as "v1.8.0" to stay on it.
-slurm_exporter_version: latest
+# Renovate opens a pull request for each new release. "latest" follows the
+# newest release on every run instead.
+# renovate: datasource=github-releases depName=rivosinc/prometheus-slurm-exporter
+slurm_exporter_version: "v1.8.0"
 slurm_exporter_port: 9092
-# Go is only used to build the exporter: "latest", or a version such as
-# "1.27.5". The download is checked against the checksum go.dev publishes.
-slurm_exporter_go_version: latest
+# Go is only used to build the exporter. The download is checked against the
+# checksum go.dev publishes. "latest" works here too.
+# renovate: datasource=golang-version depName=go
+slurm_exporter_go_version: "1.27.5"
 # Networks that may scrape the exporter, for example the Prometheus server's.
 # Empty opens the port to everyone.
 slurm_exporter_allowed_networks: "{{ [cluster_network] if cluster_network is defined else [] }}"
